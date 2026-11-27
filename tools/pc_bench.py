@@ -36,6 +36,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(PC, "bench.csv"))
     a = ap.parse_args()
     pck = os.path.abspath(a.pck)
+    a.out = os.path.abspath(a.out)  # the game runs in the template's folder; a relative path would land there
     os.makedirs(os.path.join(PC, "logs"), exist_ok=True)
     for scene in a.scenes:
         name, _, players = scene.partition(":")
