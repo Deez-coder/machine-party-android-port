@@ -9,7 +9,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 |---|---|---|
 | 0. Engine identification | Done | Godot 4.5.2.stable.official, Forward+. See [AUDIT.md](AUDIT.md). |
 | 1. Audit | Done | [AUDIT.md](AUDIT.md). No game-script patches expected. |
-| 2. Desktop proof of concept | In progress | Game boots and plays local mode on stock 4.5.2 / 4.6.3 / 4.7.2 with our Steam stub and no GDExtensions. 4.6 T-pose fixed; all 16 minigames look the same on 4.5.2 and 4.6.3. Engine numbers corrected ([PERFORMANCE.md](PERFORMANCE.md)): 4.6.3's lead is small and its GPU time higher, to be settled on the phone. Open: crash on quit, real controllers, Android build. |
+| 2. Desktop proof of concept | Done, except real controllers (deferred by the user, 2026-11-27; to be done before Phase 7) | Game boots and plays local mode on stock 4.5.2 / 4.6.3 / 4.7.2 with our Steam stub and no GDExtensions. 4.6 T-pose fixed; all 16 minigames look the same on 4.5.2 and 4.6.3. Engine numbers corrected ([PERFORMANCE.md](PERFORMANCE.md)): 4.6.3's lead is small and its GPU time higher, to be settled on the phone. Open: crash on quit, real controllers, Android build. |
 | 2b. Manual Android test build | Done (virtual controllers) | Runs on the Galaxy S24 Ultra (official templates, data embedded in a local-only test APK, Mobile renderer, ETC2 textures). Plays local mode; looks like the PC minus SSAO. Engine A/B done: 4.6.3 confirmed. GPU saturated: 4P shared ~35 fps, 4P split 12-15 fps. Open: real controllers on PC and phone. |
 | 3. Platform stubbing | Not started | |
 | 4. Input | Not started | |
@@ -90,3 +90,5 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
     than 4.5.2 with the GPU saturated on both ([PERFORMANCE.md](PERFORMANCE.md) 2a). 4.6.3 confirmed. A phone call
     during one run didn't pause the game. Runner bug (one failed adb poll ended a healthy run) fixed.
   - Big finding for Phase 5: 4-player split screen runs at 12-15 fps even on the S24 Ultra.
+- User: skip real-controller testing for now (no pads at hand). Phase 2 closed with that item deferred; local
+  co-op so far proven with 2-4 virtual controllers through the game's own per-device input path.
