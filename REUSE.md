@@ -1,0 +1,33 @@
+# What this project reuses, and from where
+
+Everything in this repository is original code or the owner's own UI kits. None of it is game content. This file
+lists what was taken or adapted from earlier work, so every piece's origin is clear. Kept up to date as work lands.
+
+## From Buckdroid Roulette (the owner's Buckshot Roulette Android port, GPL-3.0)
+
+| Here | There | How |
+| --- | --- | --- |
+| `tools/ecfg.py` | `tools/ecfg.py` | Unchanged (header updated) |
+| `tools/gdpck.py` | `tools/gdpck.py` | Adapted: adds PCK format 3 (Godot 4.4+) reading and writing; format 2 reading kept |
+| `tools/build_patched_pck.py` | `tools/build_patched_pck.py` | Adapted: format 3, our res://port/ prefix, script-class registration, GDExtension removal, same-length type swaps in binary resources; the Buckshot-specific script edits and ETC2 steps are not carried over |
+| `tools/audit_repo.py` | `tools/audit_repo.py` | Adapted: adds GDScript bytecode and more data types, source provenance check, patch size limits, APK mode |
+| `src/platform/steam_stub.gd` | `src/platform/steam_stub.gd` | Adapted: Machine Party's own (smaller) set of Steam calls; no network layer behind it |
+| `src/platform/platform.gd` | `src/platform/platform.gd` | Adapted: achievements and statistics only (no leaderboard) |
+| `src_dev/test_driver.gd` | `src_dev/test_driver.gd` | Idea only; rewritten for Machine Party's local mode and benchmarking |
+| `patches/versions.json`, `patches/autoloads.json` | same files | Same structure; new content for this game |
+
+## From the hand-off document (HANDOFF-GODOT-PORTING.md, kept local)
+
+Guidance only, no code: measuring GPU load as clock × busy, release-build testing, the `.mobile` quality overrides,
+60 Hz and touch-boost lessons, the test-driver workflow, never re-deferring in a loop.
+
+## From the owner's UI kits (GPL-3.0-or-later, from SMO Android Port)
+
+Not used yet. Copies will live in `ui-kits/` and be listed here with what was added on top.
+
+## Third-party
+
+| Component | License | Use |
+| --- | --- | --- |
+| Godot Engine | MIT | The engine we build and run on |
+| GDRE Tools (gdsdecomp) | MIT | PC-only analysis tool; not in the repository or the APK |

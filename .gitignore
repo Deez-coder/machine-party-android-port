@@ -37,3 +37,7 @@ engine/godot*/
 
 # The user's private hand-off notes (kept local)
 /HANDOFF-GODOT-PORTING.md
+
+# Python caches
+__pycache__/
+*.pyc

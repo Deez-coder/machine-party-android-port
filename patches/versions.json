@@ -1,0 +1,44 @@
+{
+  "_comment": "Game versions this launcher supports, and the project-setting overrides it applies. Identification data only (sizes and hashes of the user's own files); contains no game content.",
+  "supported": [
+    {
+      "id": "v2.1.2-steam-24734326",
+      "name": "Machine Party v2.1.2, Steam build 24734326, Windows",
+      "engine": "4.5.2",
+      "pck_size": 634798100,
+      "pck_sha256": "326cc3988d3ac554d1f288bed89b1f89d450f78ec9d4470f88558975753dfa8e",
+      "exe_size": 96412672,
+      "exe_sha256": "87ca9313fd86bdf84609caf04e258e7f79985113fd12b072ca1fa80fe8cf5f39",
+      "project_binary_md5": "1bf5dbe028b126dda2aeea89688de2c6",
+      "patch_dir": "v2.1.2"
+    }
+  ],
+  "remove_files": [
+    "res://.godot/extension_list.cfg",
+    "res://addons/godotsteam/godotsteam.gdextension",
+    "res://addons/steam-multiplayer-peer/steam-multiplayer-peer.gdextension",
+    "res://addons/audio_gate/audio_gate.gdextension"
+  ],
+  "type_swaps": [
+    {
+      "_comment": "AudioEffectGate comes from the audio_gate GDExtension, which our builds do not load; without it the whole bus layout fails and only the Master bus exists. The Gate sits on the two voice-chat buses (online only). The type name is swapped for a built-in effect of the same length, flat at its defaults (EQ10, all bands 0 dB), so no offsets move. The Gate's own settings are ignored.",
+      "files": [
+        "res://.godot/exported/133200997/export-205e2dfc3036d4bf1e18c3826f161ea2-bus_layout.res",
+        "res://.godot/exported/133200997/export-19246414aa9fb561ced4b8dce477acec-default_bus_layout.res"
+      ],
+      "from": "AudioEffectGate",
+      "to": "AudioEffectEQ10",
+      "count": 2
+    }
+  ],
+  "overrides": {
+    "common": {
+      "application/config/use_custom_user_dir": true,
+      "application/config/custom_user_dir_name": "MachinePartyAndroidPort",
+      "physics/3d/physics_engine": "GodotPhysics3D",
+      "input_devices/pointing/emulate_mouse_from_touch": false,
+      "application/run/flush_stdout_on_print": true
+    },
+    "android": {}
+  }
+}
