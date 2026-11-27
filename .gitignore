@@ -1,0 +1,39 @@
+# NEVER commit game content. Anything extracted, recovered or converted from the game stays local.
+.cache/
+.work/
+recovered/
+*.pck
+*.exe
+*.dll
+*.so
+*.gdc
+*.ctex
+*.scn
+*.oggvorbisstr
+*.mp3str
+*.ogv
+*.sample
+*.fontdata
+
+# Keystores and signing material
+*.keystore
+*.jks
+*.p12
+keystore.properties
+
+# Build outputs
+build/
+dist/
+bin/
+*.apk
+*.aab
+engine/godot*/
+.godot/
+.sconsign.dblite
+
+# The kit zips are the user's originals; copies live in ui-kits/
+/launcher-ui-kit.zip
+/touch-controls-kit.zip
+
+# The user's private hand-off notes (kept local)
+/HANDOFF-GODOT-PORTING.md

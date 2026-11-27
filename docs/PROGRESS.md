@@ -1,0 +1,48 @@
+# Progress
+
+Running log of where the port stands. Newest status first; the dated log at the bottom keeps the history.
+Every behaviour change to the game is also listed, with its reason, in [CHANGELOG.md](../CHANGELOG.md).
+
+## Status (2026-11-27)
+
+| Phase | State | Notes |
+|---|---|---|
+| 0. Engine identification | Done | Godot 4.5.2.stable.official, Forward+. See [AUDIT.md](AUDIT.md). |
+| 1. Audit | Done | [AUDIT.md](AUDIT.md). No game-script patches expected. |
+| 2. Desktop proof of concept | In progress | Step 1: engine comparison (4.5.2 / 4.6.3 / 4.7.2) on the same scenes. |
+| 2b. Manual Android test build | Not started | |
+| 3. Platform stubbing | Not started | |
+| 4. Input | Not started | |
+| 5. Rendering and performance | Not started | |
+| 6. Launcher | Not started | |
+| 7. Verification | Not started | |
+
+## Decisions
+
+| Decision | Choice | Who | Why |
+|---|---|---|---|
+| License | GPL-3.0-or-later | User (2026-11-27) | Both UI kits are GPL-3.0-or-later (from SMO Android Port), and code reused from the Buckshot port is GPL-3.0. MIT is not possible with them included. |
+| Launcher technology | Native Android Java on the user's launcher UI kit | User (2026-11-27) | The kit is native Java (`KitActivity`), as in the Buckshot port. The game runs in a Godot activity in its own process. |
+| gdsdecomp on the phone | Not included | User (2026-11-27) | Scripts load unchanged (bytecode 101), and no script patches are planned. GDRE Tools stays a PC-only analysis tool. |
+| Touch player | Presented to the game as a virtual controller (joypad device) | User (2026-11-27) | The game's joypad paths are complete in every minigame; no mouse emulation to get wrong. |
+| Fewer than 2 people | Shared-phone 2-player touch layout (left and right halves) | User (2026-11-27) | Local co-op needs 2+ players and has no bots; adding bots would change gameplay. |
+| Engine version | **Open: decided by measurement** (4.5.2 / 4.6.3 / 4.7.2) | User + Claude | Buckshot's gains came from 4.1 → 4.6; Machine Party already has 4.2-4.5. 4.6.3 has the 19 Buckshot patches ready. |
+
+## Key findings
+
+See [AUDIT.md](AUDIT.md) for the full audit. In short:
+- Separate, unencrypted 635 MB `Machine Party.pck` (format 3). The user must copy the .pck, not the .exe.
+- No ownership check. Local co-op runs on `OfflineMultiplayerPeer` and never touches Steam.
+- `steam_backend.gd` names `SteamMultiplayerPeer`; without that class, `NetworkManager` fails to compile. Needs a stub class in our engine build.
+- 172 shadowed lights; Knife at the Office and Chisel Gauntlet are split-screen with ~25 each: the performance worst case.
+- 550 S3TC + 3 BPTC textures to transcode on the phone.
+- Godot 4.6 keeps GodotPhysics3D as the default physics server (Jolt only goes into new projects' settings), so the game's physics do not change on 4.6.
+
+## Log
+
+### 2026-11-27
+- Read the hand-off document, both UI kits, and the Buckshot port repository.
+- Phase 0: identified Godot 4.5.2 from the PCK header and the .exe's version string.
+- Downloaded GDRE Tools 2.7.4 (user approved) into `.cache/gdre`; recovered the project into `.work/recovered` (both gitignored). 371/371 scripts decompiled.
+- Phase 1 audit written ([AUDIT.md](AUDIT.md)). User accepted decisions 2-6; engine version to be measured first.
+- Started this log, [CHANGELOG.md](../CHANGELOG.md), and a local git repository.
