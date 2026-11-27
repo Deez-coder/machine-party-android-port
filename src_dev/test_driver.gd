@@ -74,6 +74,8 @@ func _process(delta: float) -> void:
 		print("[bench] t=%.0f heartbeat: paused=%s scene=%s state=%s fps=%d ready=%s" % [t, get_tree().paused,
 				sc.scene_file_path.get_file() if sc else "-", last_state, Engine.get_frames_per_second(),
 				_briefing_ready_map() if started else "-"])
+		if started and last_state == "SessionIntro":
+			_print_picker()
 	if t > timeout:
 		_finish("timeout in state " + last_state)
 		return
@@ -90,6 +92,9 @@ func _process(delta: float) -> void:
 			_start()
 		return
 	_ensure_actions()
+	# The game ignores all player input while GameManager.game_focused is false, and only sets it on the window's
+	# focus_entered signal; a test window that opens behind another one never gets it (this was the "intro stall").
+	GameManager.game_focused = true
 	_measure_viewports(scene)
 	var state := _state_name(scene)
 	if state != last_state:
@@ -312,8 +317,26 @@ static func _pct(a: Array[float], p: float) -> float:
 	return b[mini(int(b.size() * p), b.size() - 1)]
 
 
+func _print_picker() -> void:
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	for n in scene.find_children("*", "", true, false):
+		if n.has_method("start_minigame_pick"):
+			var icons = n.get("active_icons")
+			var ui = n.get("ui_picker_parent")
+			var im = n.get("intermission_manager")
+			print("[bench]   picker: icons=%s ui_visible=%s viewport_screen=%s next=%s tree_timers=%d" % [
+				icons.size() if icons != null else -1, ui.visible if ui else "-",
+				im.get("viewport_screen_enabled") if im else "-", im.get("next_minigame_identifier") if im else "-",
+				get_tree().get_processed_tweens().size()])
+			return
+
+
 func _finish(status: String) -> void:
 	set_process(false)
+	if status.begins_with("timeout") and args.has("shot-dir"):
+		get_viewport().get_texture().get_image().save_png("%s/timeout_%s_%d.png" % [args["shot-dir"], bench, Time.get_ticks_msec()])
 	var v := Engine.get_version_info()
 	var line := "%s,%s,%d,%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%d" % [
 		"%d.%d.%d" % [v.major, v.minor, v.patch], bench, players, status, frames.size(),

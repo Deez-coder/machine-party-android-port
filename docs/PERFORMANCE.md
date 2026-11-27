@@ -76,6 +76,13 @@ templates, same scenes).
 - Split-screen draw-call count (~17,000) is the main mobile risk: Phase 5 work (shadow budget, per-viewport
   shadow and effect reduction).
 
+### 1c. Visual comparison 4.5.2 vs 4.6.3
+
+All 16 playlist minigames, 2 players, screenshots 3 s and 10 s into each minigame on both engines, composed side by
+side with `tools/compare_shots.gd` (screenshots stay in `.work/`). After the skeleton fix, every difference is
+gameplay randomness (positions, random layouts, camera progress); lighting, materials, shadows and post-processing
+match.
+
 ## 2. Phone measurements
 
 Not started (Phase 2b / Phase 5).

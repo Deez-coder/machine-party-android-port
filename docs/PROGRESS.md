@@ -9,7 +9,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 |---|---|---|
 | 0. Engine identification | Done | Godot 4.5.2.stable.official, Forward+. See [AUDIT.md](AUDIT.md). |
 | 1. Audit | Done | [AUDIT.md](AUDIT.md). No game-script patches expected. |
-| 2. Desktop proof of concept | In progress | Game boots and plays local mode on stock 4.5.2 / 4.6.3 / 4.7.2 with our Steam stub and no GDExtensions. Engine comparison done on PC ([PERFORMANCE.md](PERFORMANCE.md)): 4.6.3 ≈ 4.7.2, 11-17% faster than 4.5.2. Open: intermittent intro stall, crash on quit, real controllers, Android build. |
+| 2. Desktop proof of concept | In progress | Game boots and plays local mode on stock 4.5.2 / 4.6.3 / 4.7.2 with our Steam stub and no GDExtensions. 4.6 T-pose fixed; all 16 minigames look the same on 4.5.2 and 4.6.3. Engine numbers corrected ([PERFORMANCE.md](PERFORMANCE.md)): 4.6.3's lead is small and its GPU time higher, to be settled on the phone. Open: crash on quit, real controllers, Android build. |
 | 2b. Manual Android test build | Not started | |
 | 3. Platform stubbing | Not started | |
 | 4. Input | Not started | |
@@ -37,6 +37,8 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - `steam_backend.gd` names `SteamMultiplayerPeer`; without that class, `NetworkManager` fails to compile. Needs a stub class in our engine build.
 - 172 shadowed lights; Knife at the Office and Chisel Gauntlet are split-screen with ~25 each: the performance worst case.
 - 550 S3TC + 3 BPTC textures to transcode on the phone.
+- **Godot 4.6 changed `MeshInstance3D.skeleton`'s default** (".." → empty): every character T-posed. Fixed by `PortCompat` (CHANGELOG). The animation itself was identical.
+- **The game ignores all player input until the window reports focus** (`GameManager.game_focused`, set only on `focus_entered`). On Android, if the window starts focused and the signal never fires, nothing would respond. Phase 4's input layer must keep `game_focused` in step with real focus (start, background, resume).
 - Godot 4.6 keeps GodotPhysics3D as the default physics server (Jolt only goes into new projects' settings), so the game's physics do not change on 4.6.
 
 ## Log
@@ -61,3 +63,15 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Engine comparison on PC: results in [PERFORMANCE.md](PERFORMANCE.md). Recommendation 4.6.3.
 - Open: intermittent stall in the session intro (3/24 runs), crash on quit on all engines, Disco Dodge too short
   for a 30 s window (dropped from the comparison).
+- User chose Godot 4.6.3.
+- **User report: players T-posing** in a 4.6.3 test run. Confirmed with 4.5.2/4.6.3 screenshots and a rig dump:
+  4.6 changed `MeshInstance3D.skeleton`'s default. Fixed (`src/compat/newer_engine.gd`, autoload `PortCompat`).
+- Re-measured 4.5.2 vs 4.6.3 with the fix: 4.6.3's frame-time lead shrinks to −12/−4/+1% and its GPU time is
+  5-25% higher (the first table counted 4.6 without character skinning). Engine choice to be confirmed on the phone.
+- Intro "stall" explained: the game ignores input until its window reports focus; test windows opened behind
+  other windows never got it. Driver sets `GameManager.game_focused` in test runs. Same mechanism is a risk on Android
+  (see key findings).
+- Visual sweep: all 16 playlist minigames screenshotted on 4.5.2 and 4.6.3 (`tools/compare_shots.gd`); differences
+  are gameplay randomness only, no rendering differences after the skeleton fix.
+- Crash on quit: also on the game's own 4.5.2 template, only when quitting inside a minigame (menu quit is clean),
+  not caused by our presences. Parked until Phase 6 (exit/background handling), with a debug-template backtrace.
