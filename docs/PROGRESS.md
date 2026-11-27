@@ -13,7 +13,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 | 2b. Manual Android test build | Done (virtual controllers) | Runs on the Galaxy S24 Ultra (official templates, data embedded in a local-only test APK, Mobile renderer, ETC2 textures). Plays local mode; looks like the PC minus SSAO. Engine A/B done: 4.6.3 confirmed. GPU saturated: 4P shared ~35 fps, 4P split 12-15 fps. Open: real controllers on PC and phone. |
 | 3. Platform stubbing | Not started | |
 | 4. Input | Not started | |
-| 5. Rendering and performance | Not started | |
+| 5. Rendering and performance | Started (user priority, 2026-11-27) | Cause found: shadows are ~75% of GPU time in 4P split screen. Shadow distance (12 m) or dual-paraboloid shadows each reach 60 fps on the S24 Ultra. Next: finish the sweep, visual checks, build `render_settings.gd`. See [PERFORMANCE.md](PERFORMANCE.md) 2b. |
 | 6. Launcher | Not started | |
 | 7. Verification | Not started | |
 
@@ -90,5 +90,10 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
     than 4.5.2 with the GPU saturated on both ([PERFORMANCE.md](PERFORMANCE.md) 2a). 4.6.3 confirmed. A phone call
     during one run didn't pause the game. Runner bug (one failed adb poll ended a healthy run) fixed.
   - Big finding for Phase 5: 4-player split screen runs at 12-15 fps even on the S24 Ultra.
+- User: prioritise performance now (Phase 3 and 4 wait). Feature experiments added to the test driver (`--exp=`).
+  Phone sweep on Knife at the Office 4P (partial, session ended): shadows ~75% of GPU time; shadow distance 12 m
+  and all-shadows-off both hit the 60 fps cap (57-61 → 16.7 ms); dual-paraboloid −56%; half resolution −10%;
+  post-processing, environment, particles, atlas size ~0. A first sweep lost its experiment runs to an argument-
+  passing bug in my loop (fixed). Raw results kept locally in `.work/phone/`. Next steps in PERFORMANCE.md 2b.
 - User: skip real-controller testing for now (no pads at hand). Phase 2 closed with that item deferred; local
   co-op so far proven with 2-4 virtual controllers through the game's own per-device input path.

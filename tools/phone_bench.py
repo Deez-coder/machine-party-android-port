@@ -50,14 +50,16 @@ def main():
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--cool", type=float, default=240, help="max seconds to wait for the phone to cool")
     ap.add_argument("--extra", default="", help="extra driver flags, e.g. '--shots=5 --shot-dir=user:/'")
+    ap.add_argument("--no-install", action="store_true", help="the APK is already installed")
+    ap.add_argument("--base-temp", type=float, help="cool to this battery temperature before each run")
     a = ap.parse_args()
     apks = dict(x.split("=", 1) for x in a.apk)
     engines = list(apks)
     os.makedirs(os.path.join(OUT, "logs"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "shots"), exist_ok=True)
     csv_path = os.path.join(OUT, "bench.csv")
-    installed = None
-    base_temp = None
+    installed = engines[0] if a.no_install else None
+    base_temp = a.base_temp
     for scene in a.scenes:
         name, _, players = scene.partition(":")
         order = engines + engines[::-1] if len(engines) == 2 else engines

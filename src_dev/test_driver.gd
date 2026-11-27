@@ -58,6 +58,13 @@ func _ready() -> void:
 	seconds = float(args.get("seconds", "30"))
 	out_path = args.get("out", "user://bench.csv" if OS.get_name() == "Android" else "")
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if args.has("exp"):
+		for e in String(args["exp"]).split(",", false):
+			var kv := e.split(":")
+			experiments[kv[0]] = kv[1] if kv.size() > 1 else "1"
+		get_tree().node_added.connect(_apply_experiment)
+		_apply_global_experiments()
+		print("[bench] experiments: %s" % experiments)
 	print("[bench] %s, %d players, warm-up %.0f s, %.0f s measured, engine %s" % [bench, players, warmup, seconds, Engine.get_version_info().string])
 
 
@@ -159,6 +166,80 @@ func _start() -> void:
 	MultiplayerInput.set_ui_action_device(DEVICE_BASE)
 	print("[bench] starting local game")
 	get_tree().change_scene_to_file("res://scenes/local_game/local_game.tscn")
+
+
+## --exp=a,b:value,... : performance experiments (dev only), applied to every node as it enters the tree.
+##   noshadows        every light's shadow off
+##   paraboloid       omni lights: dual-paraboloid shadows (2 passes) instead of cube (6 passes)
+##   shadowfade:D     every light's shadow cut off D metres from the camera (the light itself stays)
+##   scale:F          3D render scale F on the window and every SubViewport
+##   atlas:N          positional shadow atlas size N on the window and every SubViewport
+##   softshadow:Q     soft shadow filter quality Q (0 = hard)
+##   nopost           hide full-screen shaders that read the screen (vignette, posterize, VHS, colour filters)
+##   noenv            environment: glow, fog and adjustments off
+##   noparticles      GPU particles off
+##   nolights         every light hidden (reference only)
+var experiments := {}
+
+
+func _apply_global_experiments() -> void:
+	if experiments.has("softshadow"):
+		var q := int(experiments["softshadow"])
+		RenderingServer.positional_soft_shadow_filter_set_quality(q)
+		RenderingServer.directional_soft_shadow_filter_set_quality(q)
+	_apply_viewport_experiments(get_viewport())
+
+
+func _apply_viewport_experiments(vp: Viewport) -> void:
+	if experiments.has("scale"):
+		vp.scaling_3d_scale = float(experiments["scale"])
+	if experiments.has("atlas"):
+		vp.positional_shadow_atlas_size = int(experiments["atlas"])
+
+
+func _apply_experiment(node: Node) -> void:
+	if node is Light3D:
+		var l := node as Light3D
+		if experiments.has("nolights"):
+			l.visible = false
+		if experiments.has("noshadows"):
+			l.shadow_enabled = false
+		if experiments.has("paraboloid") and l is OmniLight3D:
+			(l as OmniLight3D).omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+		if experiments.has("shadowfade") and l.shadow_enabled and not l is DirectionalLight3D:
+			if not l.distance_fade_enabled:  # keep the light itself; only its shadow gets a cut-off distance
+				l.distance_fade_enabled = true
+				l.distance_fade_begin = 500.0
+				l.distance_fade_length = 10.0
+			l.distance_fade_shadow = float(experiments["shadowfade"])
+	elif node is SubViewport:
+		_apply_viewport_experiments(node as Viewport)
+	elif node is GPUParticles3D and experiments.has("noparticles"):
+		(node as GPUParticles3D).emitting = false
+		(node as GPUParticles3D).visible = false
+	elif node is WorldEnvironment and experiments.has("noenv"):
+		_strip_env.call_deferred(node)
+	elif node is CanvasItem and experiments.has("nopost"):
+		_hide_screen_shader.call_deferred(node)
+
+
+func _strip_env(we: WorldEnvironment) -> void:
+	if not is_instance_valid(we) or we.environment == null:
+		return
+	var env := we.environment.duplicate() as Environment
+	env.glow_enabled = false
+	env.fog_enabled = false
+	env.volumetric_fog_enabled = false
+	env.adjustment_enabled = false
+	we.environment = env
+
+
+func _hide_screen_shader(ci: CanvasItem) -> void:
+	if not is_instance_valid(ci):
+		return
+	var sm := ci.material as ShaderMaterial
+	if sm and sm.shader and sm.shader.code.contains("screen_texture"):
+		ci.visible = false
 
 
 ## --shots=2,4,8 --shot-prefix=C:/path/name : saves the window at those seconds after the minigame starts.
@@ -376,7 +457,8 @@ func _finish(status: String) -> void:
 	var line := "%s,%s,%d,%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%d,%.0f,%.1f,%.0f,%s" % [
 		"%d.%d.%d" % [v.major, v.minor, v.patch], bench, players, status, frames.size(),
 		_avg(frames), _pct(frames, 0.95), _avg(gpu), _pct(gpu, 0.95), _avg(cpu), _avg(draws), measured.size(),
-		_avg(gpu_mhz), _avg(gpu_busy), load, ProjectSettings.get_setting("rendering/renderer/rendering_method", "?")]
+		_avg(gpu_mhz), _avg(gpu_busy), load,
+		ProjectSettings.get_setting("rendering/renderer/rendering_method", "?") + ("|" + String(args.get("exp", "base")).replace(",", "+"))]
 	print("[bench] result: " + line)
 	if not out_path.is_empty():
 		var exists := FileAccess.file_exists(out_path)

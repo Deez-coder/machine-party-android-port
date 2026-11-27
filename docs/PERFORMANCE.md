@@ -115,7 +115,44 @@ the game was never paused and the run matches its repeat.)
   to cut GPU work hard (render scale per viewport, shadow budget, shadow-caster reduction, per-viewport effects),
   with PC-faithful look as the High preset only where the phone can carry it.
 
-## 2b. Phone baseline per minigame
+### 2b. What costs the GPU: feature experiments on the phone (2026-11-27, partial)
+
+**Setup:** as 2a, Godot 4.6.3 only. Knife at the Office, 4 players, split screen. One feature changed per run by the
+test driver (`--exp=`, dev only, applied to every node as it enters the tree), 10 s warm-up, 20 s measured, a
+baseline run every three experiments to track drift (57.2 → 59.3 → 60.9 ms). Battery 34.5 °C at every start.
+The sweep was stopped early (session ended): Manufacture Gun and the soft-shadow experiment were not measured yet.
+
+| Experiment | Frame ms | GPU ms | GPU clock × busy | vs neighbouring baseline |
+| --- | --- | --- | --- | --- |
+| baseline | 57.2 / 59.3 / 60.9 | 56.6 / 58.8 / 60.3 | ~970 MHz × 99% | — |
+| all shadows off (`noshadows`) | **16.7** | 13.1 | 503 MHz × 80% | **−71%**, hits the 60 fps cap, GPU half-clocked |
+| shadows cut off 12 m from each camera (`shadowfade:12`) | **16.7** | 15.3 | 875 MHz × 92% | **−71%**, hits the 60 fps cap |
+| omni shadows dual-paraboloid instead of cube (`paraboloid`) | 25.5 | 25.1 | 962 MHz × 98% | **−56%** |
+| 3D render scale ½ (`scale:0.5`) | 53.4 | 52.7 | 985 MHz × 99% | −10% |
+| full-screen post shaders hidden (`nopost`) | 57.8 | 57.2 | 992 MHz × 99% | ~0 |
+| glow / fog / adjustments off (`noenv`) | 59.5 | 58.9 | 984 MHz × 99% | ~0 |
+| GPU particles off (`noparticles`) | 59.0 | 58.4 | 972 MHz × 99% | ~0 |
+| shadow atlas 2048 (`atlas:2048`) | 62.0 | 61.5 | 896 MHz × 99% | ~0 |
+
+**Findings**
+- **Shadows are ~75% of the GPU time** in 4-player split screen (as in the Buckshot port). Pixels are not the
+  problem (half resolution only saves 10%), nor are post-processing, environment effects or particles.
+- Every shadowed omni light uses **cube shadows** (6 passes) with ranges up to 20 m, and each of the 4 split-screen
+  viewports keeps its own shadow atlas, so moving players make every light redraw its 6 faces in every view.
+- Two cheap fixes each reach the 60 fps cap on this phone in the worst scene:
+  1. **Shadow distance**: lights keep shining everywhere, but only lights within ~12 m of a camera draw shadows
+     (the cameras are top-down and close; far shadows are small or off screen). Visual check still to do.
+  2. **Dual-paraboloid** omni shadows (2 passes instead of 6): −56%, slight shape distortion.
+
+**Plan (next session)**
+1. Finish the sweep: Manufacture Gun (shared screen), soft shadows, and combinations (fade + paraboloid; fade
+   distances 8 / 12 / 16 m).
+2. Screenshot comparisons (`tools/compare_shots.gd`) of each candidate against the PC look.
+3. `src/render/render_settings.gd` (autoload, visual-only, from Buckshot's): shadow distance and omni shadow mode per
+   quality preset; split-screen viewports get the cheaper settings; skip shadows of lights at zero brightness.
+4. Then the per-minigame phone baseline for all 16 minigames, 1 and 4 players, and mid/low-end phone estimates.
+
+## 2c. Phone baseline per minigame
 
 Not started (Phase 5).
 
