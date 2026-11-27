@@ -144,7 +144,14 @@ The sweep was stopped early (session ended): Manufacture Gun and the soft-shadow
      (the cameras are top-down and close; far shadows are small or off screen). Visual check still to do.
   2. **Dual-paraboloid** omni shadows (2 passes instead of 6): −56%, slight shape distortion.
 
-**Plan (next session)**
+**Visual check (PC, Mobile renderer, 4 scenes × base / 12 m / 16 m / paraboloid, `tools/compare_shots.gd`):**
+- Dual-paraboloid looks practically identical to cube in every scene checked.
+- A 12 m shadow distance visibly flattens shared-screen scenes with a distant camera (Manufacture Gun: the back of
+  the room loses its shadows), and in **Knife at the Office** (fog of war) light leaks through walls around each
+  player, revealing what the walls should hide. So: distance cut-off only in the Low preset, 16 m, never in Knife.
+- Result: `PortRender` presets (CHANGELOG). Medium (dual-paraboloid) is the Android default.
+
+**Plan (next session, as written before the visual check)**
 1. Finish the sweep: Manufacture Gun (shared screen), soft shadows, and combinations (fade + paraboloid; fade
    distances 8 / 12 / 16 m).
 2. Screenshot comparisons (`tools/compare_shots.gd`) of each candidate against the PC look.

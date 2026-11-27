@@ -38,6 +38,20 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
   test run (players T-posing in Manufacture Gun); confirmed with side-by-side 4.5.2/4.6.3 screenshots and a rig dump
   (bone animation identical, only the mesh's skeleton link missing). Same bug the Buckshot port fixed.
 
+### Rendering performance (`src/render/render_settings.gd`, autoload `PortRender`; `src/core/settings.gd`, autoload `PortSettings`)
+Visual-only; gameplay is never affected. *Why:* on phones the game is GPU-bound and shadows are ~75% of the GPU
+time (Galaxy S24 Ultra, Knife at the Office 4P split screen: 59 ms per frame as made). Measurements in
+docs/PERFORMANCE.md 2b.
+- **Quality presets** from `config/graphics.ini` (`preset = auto | high | medium | low`, each value overridable):
+  High = the PC look (desktop default). **Medium = dual-paraboloid omni shadows** (2 render passes instead of 6;
+  screenshots practically identical; Knife 4P 59 → 25.5 ms on the S24 Ultra) - Android default. Low = Medium +
+  shadows within 16 m of the camera, hard shadows, 85% 3D resolution, 30 fps.
+- **Shadow distance never applies in Knife at the Office**: its walls' shadows hide other players (fog of war); a
+  cut-off let light through walls and showed what the game hides.
+- **Lights at zero brightness skip their shadow** until they light up again (every platform, no visible change).
+- **32-bit shadow atlas on every viewport on Android** (Buckshot lesson: the 16-bit atlas lost shadows on Adreno).
+- Android fps cap from the preset (60 / 30); desktop keeps the game's own frame-rate settings.
+
 ### Settings overrides (`patches/versions.json` `overrides.common`)
 - `application/config/use_custom_user_dir` + `custom_user_dir_name = MachinePartyAndroidPort`: our data never mixes
   with the PC game's saves.

@@ -92,6 +92,9 @@ func _process(delta: float) -> void:
 				_briefing_ready_map() if started else "-"])
 		if started and last_state == "SessionIntro":
 			_print_picker()
+		var render := get_node_or_null(^"/root/PortRender")
+		if render and int(t) % 20 < 5:
+			print("[bench]   render: " + render.stats())
 	if t > timeout:
 		_finish("timeout in state " + last_state)
 		return
@@ -256,7 +259,8 @@ func _maybe_screenshot() -> void:
 			var prefix: String = args.get("shot-prefix", "user://shot")
 			if args.has("shot-dir"):
 				var v := Engine.get_version_info()
-				prefix = "%s/%s_%dp_%d.%d.%d" % [args["shot-dir"], bench, players, v.major, v.minor, v.patch]
+				var tag: String = args.get("shot-tag", "%d.%d.%d" % [v.major, v.minor, v.patch])
+				prefix = "%s/%s_%dp_%s" % [args["shot-dir"], bench, players, tag]
 			var path := "%s_%ss.png" % [prefix, s]
 			get_viewport().get_texture().get_image().save_png(path)
 			print("[bench] screenshot " + path)

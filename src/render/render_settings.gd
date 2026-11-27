@@ -1,0 +1,148 @@
+## PortRender - original code, GPL-3.0-or-later. Structure adapted from Buckdroid Roulette's
+## src/render/render_settings.gd; the measurements and choices below are this project's own.
+##
+## Visual-only rendering adjustments applied to the running game. Nothing here changes gameplay: lights, shadows and
+## render resolution never feed back into rules, physics, timers or scoring.
+##
+## Why: on phones the game is GPU-bound and shadows are ~75% of the GPU time (docs/PERFORMANCE.md 2b). Every
+## shadow-casting omni light in the game uses cube shadows (6 render passes), ranges reach 20 m, and in local split
+## screen each player's view redraws the shadows of every light it sees. Galaxy S24 Ultra, Knife at the Office,
+## 4 players: 59 ms per frame as made; 16.7 ms (the 60 fps cap) with shadows limited to 12 m from each camera.
+##
+## What it does, per settings (src/core/settings.gd, graphics.ini) and quality preset:
+##   1. shadow distance: lights keep lighting everywhere, but a light's shadow is drawn only within N metres of the
+##      camera looking at it (Godot's distance_fade_shadow, worked out per viewport, so per split-screen player).
+##      Lights that already use distance fade keep their own settings.
+##   2. omni shadow mode: cube (as made) or dual-paraboloid (2 passes instead of 6, slight shape distortion).
+##   3. soft shadow filter quality, 3D render scale (window and split-screen views), fps cap.
+##   4. always, every platform, no visible change: a light whose energy is currently ~0 (blinking or switched-off
+##      lights) skips its shadow until it lights up again; its own shadow setting is restored exactly.
+##   5. Android: 32-bit positional shadow atlas on every viewport (Buckshot lesson: the 16-bit atlas lost shadows on
+##      Adreno, and the project setting alone did not take effect).
+##
+## Presets (defaults per platform; every value can be overridden in graphics.ini):
+##   high:   PC look (cube shadows, unlimited shadow distance, soft shadows 2, full resolution). Desktop default.
+##   medium: dual-paraboloid omni shadows, everything else as high. Android default (auto). Screenshots (PC, Mobile
+##           renderer) look practically identical to cube; S24 Ultra, Knife 4P split: 59 -> 25.5 ms.
+##   low:    medium + shadows within 16 m of the camera, hard shadows, 3D scale 0.85, 30 fps.
+## Shadow distance is never applied in minigames whose shadows hide information (NO_SHADOW_DISTANCE): Knife at the
+## Office is a dark fog-of-war level where walls' shadows hide other players; a cut-off let light through walls.
+extends Node
+
+const ZERO_ENERGY := 0.01
+const PRESETS := {
+	"high": {"shadow_distance": 0.0, "omni_shadows": "cube", "shadow_softness": 2, "render_scale": 1.0, "fps_cap": 60},
+	"medium": {"shadow_distance": 0.0, "omni_shadows": "paraboloid", "shadow_softness": 2, "render_scale": 1.0, "fps_cap": 60},
+	"low": {"shadow_distance": 16.0, "omni_shadows": "paraboloid", "shadow_softness": 0, "render_scale": 0.85, "fps_cap": 30},
+}
+const NO_SHADOW_DISTANCE := ["knife_at_the_office"]  # node-path fragments of minigames where shadows are information
+
+var is_android := OS.get_name() == "Android"
+var preset := "high"
+var shadow_distance := 0.0
+var omni_shadows := "cube"
+var shadow_softness := 2
+var render_scale := 1.0
+var fps_cap := 0
+
+var _lights: Array[Light3D] = []     # lights that cast shadows as made
+var _parked := {}                    # instance id -> true while a zero-energy light's shadow is switched off
+
+
+func _ready() -> void:
+	_read_settings()
+	print("[port] render: preset=%s shadow_distance=%.1f omni=%s softness=%d scale=%.2f fps_cap=%d" % [
+			preset, shadow_distance, omni_shadows, shadow_softness, render_scale, fps_cap])
+	RenderingServer.positional_soft_shadow_filter_set_quality(shadow_softness)
+	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_softness)
+	if is_android:
+		Engine.max_fps = fps_cap  # desktop keeps the game's own vsync / frame rate
+	_setup_viewport(get_viewport())
+	get_tree().node_added.connect(_on_node_added)
+	for n in get_tree().root.find_children("*", "Light3D", true, false):
+		_on_node_added(n)
+
+
+func _read_settings() -> void:
+	var s := get_node_or_null(^"/root/PortSettings")
+	var g := func(key: String) -> String: return s.get_value("graphics", key) if s else ""
+	preset = g.call("preset")
+	if preset == "" or preset == "auto" or not PRESETS.has(preset):
+		preset = "medium" if is_android else "high"
+	var p: Dictionary = PRESETS[preset]
+	shadow_distance = _num(g.call("shadow_distance"), p.shadow_distance)
+	omni_shadows = g.call("omni_shadows") if g.call("omni_shadows") in ["cube", "paraboloid"] else p.omni_shadows
+	shadow_softness = clampi(int(_num(g.call("shadow_softness"), p.shadow_softness)), 0, 3)
+	render_scale = clampf(_num(g.call("render_scale"), p.render_scale), 0.5, 1.0)
+	fps_cap = int(_num(g.call("fps_cap"), p.fps_cap))
+
+
+static func _num(text: String, fallback: float) -> float:
+	return float(text) if text.is_valid_float() else fallback
+
+
+func _setup_viewport(vp: Viewport) -> void:
+	vp.scaling_3d_scale = render_scale
+	if is_android:
+		vp.positional_shadow_atlas_16_bits = false
+
+
+func _on_node_added(node: Node) -> void:
+	if node is SubViewport:
+		_setup_viewport(node as Viewport)
+		return
+	var l := node as Light3D
+	if l == null or not l.shadow_enabled or _lights.has(l):
+		return
+	_lights.append(l)
+	l.tree_exiting.connect(_forget.bind(l), CONNECT_ONE_SHOT)
+	if l is OmniLight3D and omni_shadows == "paraboloid":
+		(l as OmniLight3D).omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+		_n_paraboloid += 1
+	if shadow_distance > 0.0 and not l is DirectionalLight3D and not l.distance_fade_enabled:
+		if not _distance_allowed(l):
+			_n_distance_skipped += 1
+			return
+		_n_distance += 1
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 4096.0   # the light itself never fades
+		l.distance_fade_length = 10.0
+		l.distance_fade_shadow = shadow_distance
+
+
+func _distance_allowed(l: Light3D) -> bool:
+	var path := String(l.get_path())
+	for fragment in NO_SHADOW_DISTANCE:
+		if path.contains(fragment):
+			return false
+	return true
+
+
+var _n_paraboloid := 0
+var _n_distance := 0
+var _n_distance_skipped := 0
+
+
+func stats() -> String:
+	return "preset=%s shadow lights=%d paraboloid=%d distance=%d (kept: %d) parked=%d" % [preset, _lights.size(),
+			_n_paraboloid, _n_distance, _n_distance_skipped, _parked.size()]
+
+
+## A light leaving the tree gets its own shadow setting back (it may enter again, e.g. a pooled effect).
+func _forget(l: Light3D) -> void:
+	_lights.erase(l)
+	if _parked.erase(l.get_instance_id()):
+		l.shadow_enabled = true
+
+
+## 4: shadows of lights at zero brightness. Checked every frame (a few dozen lights at most).
+func _process(_delta: float) -> void:
+	for l in _lights:
+		var id := l.get_instance_id()
+		var dark := l.light_energy < ZERO_ENERGY or not l.is_visible_in_tree()
+		if dark and not _parked.has(id):
+			_parked[id] = true
+			l.shadow_enabled = false
+		elif not dark and _parked.has(id):
+			_parked.erase(id)
+			l.shadow_enabled = true

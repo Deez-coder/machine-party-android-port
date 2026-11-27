@@ -2,6 +2,8 @@
   "_comment": "Our own autoloads, injected before the game's autoloads in this order (name, script path under res://port/). Shared by tools/build_patched_pck.py and the on-device installer. Steam must exist before the game's Steamworks/GameManager autoloads start.",
   "autoloads": [
     { "name": "PortCompat", "script": "compat/newer_engine.gd" },
+    { "name": "PortSettings", "script": "core/settings.gd" },
+    { "name": "PortRender", "script": "render/render_settings.gd" },
     { "name": "PortPlatform", "script": "platform/platform.gd" },
     { "name": "Steam", "script": "platform/steam_stub.gd" }
   ],
