@@ -14,6 +14,10 @@ lists what was taken or adapted from earlier work, so every piece's origin is cl
 | `src/platform/steam_stub.gd` | `src/platform/steam_stub.gd` | Adapted: Machine Party's own (smaller) set of Steam calls; no network layer behind it |
 | `src/platform/platform.gd` | `src/platform/platform.gd` | Adapted: achievements and statistics only (no leaderboard) |
 | `src_dev/test_driver.gd` | `src_dev/test_driver.gd` | Idea only; rewritten for Machine Party's local mode and benchmarking |
+| `src/compat/newer_engine.gd` | `src/compat/newer_engine.gd` | Fix 1 only (skeleton default), retargeted to 4.5 → 4.6; the 4.1-specific fixes are not carried over |
+| `tools/transcode_etc2.gd` | `tools/transcode_etc2.gd` | Adapted: adds BPTC/HDR handling (kept as half-float) and keeps file names in place |
+| `tools/make_test_apk.py` | `tools/make_test_apk.py` | Adapted: zipalign + apksigner with a local test key, `--embed` mode for official templates |
+| `tools/phone_bench.py`, `tools/pc_bench.py`, `tools/compare_shots.gd` | — | New |
 | `patches/versions.json`, `patches/autoloads.json` | same files | Same structure; new content for this game |
 
 ## From the hand-off document (HANDOFF-GODOT-PORTING.md, kept local)

@@ -47,6 +47,22 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 - `application/run/flush_stdout_on_print = true`: a frozen or killed game still leaves a complete log (lesson from
   the Buckshot port).
 
+### Android (`patches/versions.json` `overrides.android`, texture conversion)
+- **Textures converted for phones** (`tools/transcode_etc2.gd`, PC reference for the installer; applied by
+  `build_patched_pck.py --etc2-dir`): the 550 S3TC textures become ETC2 (mipmaps kept; normal maps as RG11), the 3
+  BPTC HDR skies become uncompressed half-float (ETC2 can't hold HDR; keeps the skies' brightness exact). Converted
+  data replaces the desktop file in place and each texture's remap gets a `path.etc2` entry. *Why:* phones can't
+  sample S3TC/BPTC, so scenes wouldn't load.
+- **Mobile renderer** on Android (`rendering_method(.mobile) = mobile`), with Godot's silent `.mobile` quality cuts
+  set back to the game's PC values (no vertex shading, no Lambert, 4096 shadow atlases, soft shadow quality 2, PC
+  glow upscale and reflections). *Why:* PC-faithful defaults (Buckshot lesson: the `.mobile` overrides made the game
+  look flat). Known loss: Godot's Mobile renderer has no SSAO (10 scenes use it). Phase 5 decides whether to keep
+  Forward+ as an option.
+- Landscape (`display/window/handheld/orientation = 4`, sensor landscape), Back doesn't quit
+  (`quit_on_go_back = false`), file logging on.
+
 ### Developer tools (not part of the app)
 - `tools/gdpck.py` (PCK format 3), `tools/build_patched_pck.py`, `tools/pc_bench.py`, `src_dev/test_driver.gd`
-  (benchmark mode), `tools/audit_repo.py`.
+  (benchmark mode, rig dump, screenshots), `tools/audit_repo.py`, `tools/compare_shots.gd`,
+  `tools/transcode_etc2.gd`, `tools/make_test_apk.py`, `tools/phone_bench.py` (adb only: install, start, stop,
+  read results; no taps or key presses).

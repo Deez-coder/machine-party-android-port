@@ -39,6 +39,25 @@
       "input_devices/pointing/emulate_mouse_from_touch": false,
       "application/run/flush_stdout_on_print": true
     },
-    "android": {}
+    "android": {
+      "rendering/renderer/rendering_method": "mobile",
+      "rendering/renderer/rendering_method.mobile": "mobile",
+      "rendering/shading/overrides/force_vertex_shading.mobile": false,
+      "rendering/shading/overrides/force_lambert_over_burley.mobile": false,
+      "rendering/lights_and_shadows/positional_shadow/atlas_size.mobile": 4096,
+      "rendering/lights_and_shadows/positional_shadow/atlas_16_bits": false,
+      "rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality.mobile": 2,
+      "rendering/lights_and_shadows/directional_shadow/size.mobile": 4096,
+      "rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile": 2,
+      "rendering/environment/glow/upscale_mode.mobile": 1,
+      "rendering/reflections/sky_reflections/texture_array_reflections.mobile": true,
+      "rendering/reflections/sky_reflections/ggx_samples.mobile": 32,
+      "rendering/reflections/reflection_atlas/reflection_size.mobile": 128,
+      "rendering/textures/vram_compression/import_etc2_astc": true,
+      "display/window/frame_pacing/android/enable_frame_pacing": false,
+      "display/window/handheld/orientation": 4,
+      "application/config/quit_on_go_back": false,
+      "debug/file_logging/enable_file_logging": true
+    }
   }
 }

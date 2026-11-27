@@ -38,9 +38,14 @@ var timeout := 150.0
 
 
 func _ready() -> void:
-	for a in OS.get_cmdline_user_args():
+	var raw := Array(OS.get_cmdline_user_args())
+	if raw.is_empty() and FileAccess.file_exists("user://bench_args.txt"):
+		# Android test builds: arguments in the app's private folder, written with `adb shell run-as` (debuggable
+		# test builds only), so one install serves every scenario. Results go to user://bench.csv.
+		raw = Array(FileAccess.get_file_as_string("user://bench_args.txt").strip_edges().split(" ", false))
+	for a in raw:
 		if a.begins_with("--"):
-			var kv := a.substr(2).split("=", true, 1)
+			var kv: PackedStringArray = String(a).substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1] if kv.size() > 1 else "true"
 	bench = args.get("bench", "")
 	if args.has("quit-at-menu"):
@@ -51,12 +56,16 @@ func _ready() -> void:
 	players = clampi(int(args.get("players", "2")), 2, 4)
 	warmup = float(args.get("warmup", "8"))
 	seconds = float(args.get("seconds", "30"))
-	out_path = args.get("out", "")
+	out_path = args.get("out", "user://bench.csv" if OS.get_name() == "Android" else "")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	print("[bench] %s, %d players, warm-up %.0f s, %.0f s measured, engine %s" % [bench, players, warmup, seconds, Engine.get_version_info().string])
 
 
 func _apply_display() -> void:
+	if OS.get_name() == "Android":
+		# Phones: measure at the frame rate players get (60, vsync on); GPU work is then read as clock x busy.
+		Engine.max_fps = 60
+		return
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
@@ -289,6 +298,8 @@ func _measure_viewports(scene: Node) -> void:
 
 
 func _record(delta: float) -> void:
+	if frames.is_empty():
+		print("[bench] measuring")  # tools/phone_bench.py samples GPU clock x busy from here to the result line
 	var g := 0.0
 	var c := 0.0
 	for r in measured.keys():
@@ -296,8 +307,28 @@ func _record(delta: float) -> void:
 		c += RenderingServer.viewport_get_measured_render_time_cpu(r)
 	frames.append(delta * 1000.0)
 	gpu.append(g)
+	_sample_gpu_load(delta)
 	cpu.append(c)
 	draws.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+
+
+## Adreno phones: GPU clock (MHz) x busy (%) every 0.25 s. Frame milliseconds hide savings when the GPU clocks
+## down; clock x busy does not (hand-off lesson from the Buckshot port). Other GPUs: the lists stay empty.
+const KGSL := "/sys/class/kgsl/kgsl-3d0/"
+var gpu_mhz: Array[float] = []
+var gpu_busy: Array[float] = []
+var _gpu_t := 0.0
+
+
+func _sample_gpu_load(delta: float) -> void:
+	_gpu_t += delta
+	if _gpu_t < 0.25 or not FileAccess.file_exists(KGSL + "gpu_busy_percentage"):
+		return
+	_gpu_t = 0.0
+	var mhz := float(FileAccess.get_file_as_string(KGSL + "devfreq/cur_freq").strip_edges()) / 1e6
+	var busy := float(FileAccess.get_file_as_string(KGSL + "gpu_busy_percentage").strip_edges().trim_suffix("%"))
+	gpu_mhz.append(mhz)
+	gpu_busy.append(busy)
 
 
 static func _avg(a: Array[float]) -> float:
@@ -338,9 +369,14 @@ func _finish(status: String) -> void:
 	if status.begins_with("timeout") and args.has("shot-dir"):
 		get_viewport().get_texture().get_image().save_png("%s/timeout_%s_%d.png" % [args["shot-dir"], bench, Time.get_ticks_msec()])
 	var v := Engine.get_version_info()
-	var line := "%s,%s,%d,%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%d" % [
+	var load := 0.0
+	for i in gpu_mhz.size():
+		load += gpu_mhz[i] * gpu_busy[i] / 100.0
+	load = load / gpu_mhz.size() if gpu_mhz.size() > 0 else 0.0
+	var line := "%s,%s,%d,%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%d,%.0f,%.1f,%.0f,%s" % [
 		"%d.%d.%d" % [v.major, v.minor, v.patch], bench, players, status, frames.size(),
-		_avg(frames), _pct(frames, 0.95), _avg(gpu), _pct(gpu, 0.95), _avg(cpu), _avg(draws), measured.size()]
+		_avg(frames), _pct(frames, 0.95), _avg(gpu), _pct(gpu, 0.95), _avg(cpu), _avg(draws), measured.size(),
+		_avg(gpu_mhz), _avg(gpu_busy), load, ProjectSettings.get_setting("rendering/renderer/rendering_method", "?")]
 	print("[bench] result: " + line)
 	if not out_path.is_empty():
 		var exists := FileAccess.file_exists(out_path)
@@ -349,7 +385,7 @@ func _finish(status: String) -> void:
 			if exists:
 				f.seek_end()
 			else:
-				f.store_line("engine,minigame,players,status,frames,frame_ms_avg,frame_ms_p95,gpu_ms_avg,gpu_ms_p95,render_cpu_ms_avg,draw_calls_avg,viewports")
+				f.store_line("engine,minigame,players,status,frames,frame_ms_avg,frame_ms_p95,gpu_ms_avg,gpu_ms_p95,render_cpu_ms_avg,draw_calls_avg,viewports,gpu_mhz_avg,gpu_busy_avg,gpu_load_mhz,renderer")
 			f.store_line(line)
 			f.close()
 	if args.has("cleanup"):

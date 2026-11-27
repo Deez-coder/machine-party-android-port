@@ -109,6 +109,8 @@ def main():
     ap.add_argument("--dev-set", action="append", default=[], metavar="KEY=VALUE",
                     help="dev experiments only: set a project setting")
     ap.add_argument("--skip-version-check", action="store_true", help="development only")
+    ap.add_argument("--etc2-dir", help="folder written by tools/transcode_etc2.gd: its textures replace the desktop "
+                    "VRAM data in place, and every remap gets a path.etc2 line pointing at the same file")
     a = ap.parse_args()
 
     t0 = time.time()
@@ -152,6 +154,31 @@ def main():
         for path in sw["files"]:
             replaced[path] = swap_type(pck.read(path), sw["from"], sw["to"], sw["count"])
     dropped = set(versions.get("remove_files", []))
+    if a.etc2_dir:
+        n = 0
+        for e in pck.entries:
+            if not e.path.endswith(".import"):
+                continue
+            text = pck.read(e.path).rstrip(b"\0").decode("utf-8")
+            lines = text.split("\n")
+            target = next((l.split("=", 1)[1].strip('"') for l in lines if l.startswith(("path.s3tc=", "path.bptc="))),
+                          None)
+            if target is None:
+                continue
+            local = os.path.join(a.etc2_dir, target.replace("res://", ""))
+            if not os.path.exists(local):
+                sys.exit(f"missing converted texture for {target} (run tools/transcode_etc2.gd)")
+            with open(local, "rb") as f:
+                replaced[target] = f.read()
+            # Phones pick the remap entry matching their texture support (etc2/astc). Some scenes name the desktop
+            # file directly, so the converted data takes that file's place and path.etc2 points at the same file;
+            # the .ctex header carries the real format.
+            lines = [l for l in lines if not l.startswith("path.etc2=")]
+            i = next(k for k, l in enumerate(lines) if l.startswith(("path.s3tc=", "path.bptc=")))
+            lines.insert(i + 1, f'path.etc2="{target}"')
+            replaced[e.path] = "\n".join(lines).encode("utf-8")
+            n += 1
+        print(f"textures: {n} converted textures written in place of the desktop data")
 
     items = []
     for e in pck.entries:

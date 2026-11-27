@@ -10,7 +10,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 | 0. Engine identification | Done | Godot 4.5.2.stable.official, Forward+. See [AUDIT.md](AUDIT.md). |
 | 1. Audit | Done | [AUDIT.md](AUDIT.md). No game-script patches expected. |
 | 2. Desktop proof of concept | In progress | Game boots and plays local mode on stock 4.5.2 / 4.6.3 / 4.7.2 with our Steam stub and no GDExtensions. 4.6 T-pose fixed; all 16 minigames look the same on 4.5.2 and 4.6.3. Engine numbers corrected ([PERFORMANCE.md](PERFORMANCE.md)): 4.6.3's lead is small and its GPU time higher, to be settled on the phone. Open: crash on quit, real controllers, Android build. |
-| 2b. Manual Android test build | Not started | |
+| 2b. Manual Android test build | In progress | Runs on the Galaxy S24 Ultra (official 4.5.2 and 4.6.3 templates, data embedded in a local-only test APK, Mobile renderer, ETC2 textures). Plays local mode with virtual controllers; looks like the PC minus SSAO. GPU fully loaded in 4-player scenes (~40 fps). Engine A/B on the phone running. |
 | 3. Platform stubbing | Not started | |
 | 4. Input | Not started | |
 | 5. Rendering and performance | Not started | |
@@ -75,3 +75,14 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   are gameplay randomness only, no rendering differences after the skeleton fix.
 - Crash on quit: also on the game's own 4.5.2 template, only when quitting inside a minigame (menu quit is clean),
   not caused by our presences. Parked until Phase 6 (exit/background handling), with a debug-template backtrace.
+- Phase 2b started with the user's phone (Galaxy S24 Ultra, SM8650 / Adreno 750, Android 16; user approved).
+  - All 553 desktop textures converted on PC in 8.5 s (single thread): 215 → 236 MB. HDR skies kept as half-float.
+  - Official 4.6.3 template refuses `--main-pack` from outside the APK ("compiled without support for path
+    overrides"; the user saw the abort dialog), as the hand-off said. Test APKs now embed the data as assets
+    (local only, never distributed). Our own engine build (Phase 6) will load the PCK from app storage instead.
+  - Downloaded (user approved) the official 4.5.2 Android debug template for the comparison.
+  - Game runs on the phone: Vulkan, Mobile renderer, reaches the menu, plays local mode; characters animate
+    (compat fix works). Manufacture Gun 4P: ~40 fps, GPU at its top clock (932 MHz, 99% busy).
+  - Apps can't read the GPU counters; `tools/phone_bench.py` samples them over adb while the driver measures.
+  - One adb screen capture by mistake caught the phone's home screen instead of the game (discarded, not kept in
+    docs); screenshots now come from the game itself (`--shots`, pulled with run-as).
