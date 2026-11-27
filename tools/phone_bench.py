@@ -78,7 +78,10 @@ def main():
             run_as(f"echo --bench={name} --players={players or 2} --warmup={a.warmup} --seconds={a.seconds}"
                    f" {a.extra} > files/bench_args.txt; rm -f files/bench.csv")
             adb("logcat", "-c")
-            adb("shell", "am", "start", "-n", f"{PKG}/.GodotAppLauncher")
+            # The launcher activity differs between template versions (4.6: GodotAppLauncher, 4.5: GodotApp).
+            activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", "-c",
+                           "android.intent.category.LAUNCHER", PKG).strip().splitlines()[-1]
+            adb("shell", "am", "start", "-n", activity)
             t0 = time.time()
             status = "timeout"
             samples = []  # (MHz, busy %) every ~0.5 s while the driver measures; apps can't read these counters
@@ -95,10 +98,15 @@ def main():
                 if "[bench] result" in log:
                     status = "ok"
                     break
-                measuring = "[bench] measuring" in log
-                if not measuring and not adb("shell", "pidof", PKG, check=False).strip():
-                    status = "died"
-                    break
+                measuring = measuring or "[bench] measuring" in log
+                # One failed adb call once ended a healthy run as "died"; require three misses in a row.
+                if adb("shell", "pidof", PKG, check=False).strip():
+                    misses = 0
+                else:
+                    misses = locals().get("misses", 0) + 1
+                    if misses >= 3:
+                        status = "died"
+                        break
             time.sleep(2)
             log = adb("logcat", "-d", check=False)
             with open(os.path.join(OUT, "logs", f"{name}_{players}p_{eng}_{n + 1}.log"), "w", encoding="utf-8") as f:

@@ -85,7 +85,39 @@ match.
 
 ## 2. Phone measurements
 
-Not started (Phase 2b / Phase 5).
+### 2a. Engine comparison on the phone (2026-11-27): 4.6.3 confirmed
+
+**Setup:** Galaxy S24 Ultra (Snapdragon 8 Gen 3, Adreno 750, Android 16), USB-connected (charging). Official
+Godot 4.5.2 and 4.6.3 Android debug templates with the same converted data embedded (local-only test APKs),
+Mobile renderer with the PC-value `.mobile` overrides, ETC2 textures, 60 fps cap with vsync. 4 virtual players per
+scene, 10 s warm-up, 30 s measured; engines in A B B A order, each run started within 1 °C of the first run's
+battery temperature (35.9-36.9 °C). GPU clock and busy sampled over adb every ~0.5 s during the measured window
+(apps can't read them). Tool: `python tools/phone_bench.py`.
+
+| Scene (4 players) | Engine | Runs | Frame ms (avg / p95) | GPU ms (Godot) | Render CPU ms | GPU clock × busy |
+| --- | --- | --- | --- | --- | --- | --- |
+| Manufacture Gun (shared) | 4.5.2 | 2 | 29.5 / 30.3 | 29.3 | 6.1 | 852 MHz × 99% |
+| | 4.6.3 | 1 | **26.6** / 28.3 | **26.4** | 5.8 | 874 MHz × 99% |
+| Knife at the Office (split) | 4.5.2 | 2 | 71.8 / 79.9 | 71.2 | 16.8 | 860 MHz × 99% |
+| | 4.6.3 | 2 | **66.1** / 69.7 | **65.5** | 17.6 | 842 MHz × 99% |
+| Chisel Gauntlet (split) | 4.5.2 | 2 | 85.8 / 91.2 | 91.5 | 20.7 | 848 MHz × 99% |
+| | 4.6.3 | 2 | **79.1** / 84.4 | **84.2** | 21.4 | 852 MHz × 99% |
+
+(One 4.6.3 Manufacture Gun run was lost to a runner bug, since fixed. A phone call came in during one Knife run;
+the game was never paused and the run matches its repeat.)
+
+**Findings**
+- The GPU is **saturated** in all three scenes on both engines (top clock, 99% busy), so frame time is GPU time.
+  **4.6.3 needs 8-10% less GPU time per frame** than 4.5.2: the opposite of the desktop Forward+ result (1b),
+  consistent with the Buckshot port's experience of 4.6's Mobile renderer. **Decision: Godot 4.6.3 confirmed.**
+- **The game is far too heavy for phones as it is.** Even on the fastest Android GPU: 4-player shared screen ~34-38
+  fps, 4-player split screen **12-15 fps**. Mid-range and low-end phones will be several times slower. Phase 5 has
+  to cut GPU work hard (render scale per viewport, shadow budget, shadow-caster reduction, per-viewport effects),
+  with PC-faithful look as the High preset only where the phone can carry it.
+
+## 2b. Phone baseline per minigame
+
+Not started (Phase 5).
 
 ## 3. Install time
 
