@@ -34,6 +34,7 @@ def main():
     ap.add_argument("--warmup", type=float, default=10)
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--out", default=os.path.join(PC, "bench.csv"))
+    ap.add_argument("--extra", nargs="*", default=[], help="extra test-driver flags, e.g. --extra cleanup dump-rig")
     a = ap.parse_args()
     pck = os.path.abspath(a.pck)
     a.out = os.path.abspath(a.out)  # the game runs in the template's folder; a relative path would land there
@@ -47,7 +48,7 @@ def main():
                 log = os.path.join(PC, "logs", f"{name}_{players}p_{eng}_run{run + 1}.log")
                 cmd = [os.path.join(folder, "mp.exe"), "--log-file", log, "--",
                        f"--bench={name}", f"--players={players or 2}", f"--warmup={a.warmup}",
-                       f"--seconds={a.seconds}", f"--out={a.out}"]
+                       f"--seconds={a.seconds}", f"--out={a.out}"] + [f"--{x}" for x in a.extra]
                 t = time.time()
                 try:
                     r = subprocess.run(cmd, cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

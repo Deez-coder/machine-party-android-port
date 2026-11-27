@@ -43,6 +43,8 @@ func _ready() -> void:
 			var kv := a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1] if kv.size() > 1 else "true"
 	bench = args.get("bench", "")
+	if args.has("quit-at-menu"):
+		bench = "none"
 	if bench.is_empty():
 		set_process(false)
 		return
@@ -69,8 +71,9 @@ func _process(delta: float) -> void:
 		_apply_display()
 	if int(t / 5.0) != int((t - delta) / 5.0):
 		var sc := get_tree().current_scene
-		print("[bench] t=%.0f heartbeat: paused=%s scene=%s state=%s fps=%d" % [t, get_tree().paused,
-				sc.scene_file_path.get_file() if sc else "-", last_state, Engine.get_frames_per_second()])
+		print("[bench] t=%.0f heartbeat: paused=%s scene=%s state=%s fps=%d ready=%s" % [t, get_tree().paused,
+				sc.scene_file_path.get_file() if sc else "-", last_state, Engine.get_frames_per_second(),
+				_briefing_ready_map() if started else "-"])
 	if t > timeout:
 		_finish("timeout in state " + last_state)
 		return
@@ -79,6 +82,11 @@ func _process(delta: float) -> void:
 		return
 	if not started:
 		if scene.scene_file_path.ends_with("main_menu.tscn") and t > 3.0:
+			if args.has("quit-at-menu"):
+				print("[bench] quitting at the main menu")
+				get_tree().quit()
+				set_process(false)
+				return
 			_start()
 		return
 	_ensure_actions()
@@ -91,6 +99,7 @@ func _process(delta: float) -> void:
 		if play_t < 0.0:
 			play_t = t
 		_drive_play()
+		_maybe_screenshot()
 		if t - play_t >= warmup:
 			_record(delta)
 			if frames.size() > 0 and t - play_t >= warmup + seconds:
@@ -138,6 +147,51 @@ func _start() -> void:
 	get_tree().change_scene_to_file("res://scenes/local_game/local_game.tscn")
 
 
+## --shots=2,4,8 --shot-prefix=C:/path/name : saves the window at those seconds after the minigame starts.
+var _shots_done := {}
+
+
+func _maybe_screenshot() -> void:
+	if not args.has("shots"):
+		return
+	for s in String(args["shots"]).split(","):
+		var at := float(s)
+		if t - play_t >= at and not _shots_done.has(s):
+			_shots_done[s] = true
+			var prefix: String = args.get("shot-prefix", "user://shot")
+			if args.has("shot-dir"):
+				var v := Engine.get_version_info()
+				prefix = "%s/%s_%dp_%d.%d.%d" % [args["shot-dir"], bench, players, v.major, v.minor, v.patch]
+			var path := "%s_%ss.png" % [prefix, s]
+			get_viewport().get_texture().get_image().save_png(path)
+			print("[bench] screenshot " + path)
+			if args.has("dump-rig"):
+				_dump_rig()
+
+
+## --dump-rig: prints the state of every skeleton, skinned mesh and AnimationTree/AnimationPlayer in the scene.
+func _dump_rig() -> void:
+	var scene := get_tree().current_scene
+	var n_done := 0
+	for node in scene.find_children("*", "Skeleton3D", true, false):
+		var sk := node as Skeleton3D
+		if n_done >= 3:
+			break
+		n_done += 1
+		var b: int = sk.find_bone("upper_arm.L")
+		var info := "[rig] skeleton %s bones=%d" % [scene.get_path_to(sk), sk.get_bone_count()]
+		if b >= 0:
+			info += " upper_arm.L pose_rot=%s rest_rot=%s" % [sk.get_bone_pose_rotation(b), sk.get_bone_rest(b).basis.get_rotation_quaternion()]
+		print(info)
+		for m in sk.find_children("*", "MeshInstance3D", true, false):
+			print("[rig]   mesh %s skeleton=%s skin=%s" % [m.name, m.skeleton, m.skin != null])
+		var root: Node = sk.get_parent().get_parent()
+		for at in root.find_children("*", "AnimationTree", true, false):
+			print("[rig]   tree %s active=%s player=%s root_node=%s callback=%s tree_root=%s" % [at.name, at.active, at.anim_player, at.root_node, at.callback_mode_process, at.tree_root])
+		for ap in root.find_children("*", "AnimationPlayer", true, false):
+			print("[rig]   player %s current=%s playing=%s root_node=%s active=%s" % [ap.name, ap.current_animation, ap.is_playing(), ap.root_node, ap.active])
+
+
 ## The game re-reads the InputMap at times (MultiplayerInput.initialize); give the virtual devices their actions back.
 func _ensure_actions() -> void:
 	for i in players:
@@ -167,14 +221,32 @@ func _pulse(action: String, on: bool) -> void:
 		Input.action_release(action)
 
 
+## "Ready" on the briefing screen is a toggle: press it only for players the screen shows as not ready, or the
+## players flip between ready and not ready and the start countdown never completes.
 func _drive_menus() -> void:
 	var on := int(t * 4.0) % 2 == 0
+	var ready_map = _briefing_ready_map()
 	for i in players:
 		var dev := DEVICE_BASE + i
 		for a in ACTIONS_STICK:
 			_pulse("%d%s" % [dev, a], false)
-		_pulse("%dlocal_intermission_ready" % dev, on)
-	_pulse("ui_accept", on)
+		var is_ready: bool = ready_map != null and ready_map.get(dev, false)
+		_pulse("%dlocal_intermission_ready" % dev, on and not is_ready)
+
+
+var _briefing: Node
+
+
+func _briefing_ready_map():
+	if not is_instance_valid(_briefing):
+		_briefing = null
+		var scene := get_tree().current_scene
+		if scene:
+			for n in scene.find_children("*", "", true, false):
+				if n.has_method("set_ready_rpc") and n.get("players_ready") != null:
+					_briefing = n
+					break
+	return _briefing.get("players_ready") if _briefing else null
 
 
 func _drive_play() -> void:
@@ -188,7 +260,6 @@ func _drive_play() -> void:
 		_set_axis("%ddown" % dev, maxf(v.y, 0.0))
 		_pulse("%daction_1" % dev, fmod(t + i * 0.3, 1.3) < 0.15)
 		_pulse("%dlocal_intermission_ready" % dev, false)
-	_pulse("ui_accept", false)
 
 
 func _set_axis(action: String, strength: float) -> void:
@@ -258,4 +329,11 @@ func _finish(status: String) -> void:
 				f.store_line("engine,minigame,players,status,frames,frame_ms_avg,frame_ms_p95,gpu_ms_avg,gpu_ms_p95,render_cpu_ms_avg,draw_calls_avg,viewports")
 			f.store_line(line)
 			f.close()
+	if args.has("cleanup"):
+		var freed := 0
+		for p in PlayerManager.player_presences.values():
+			if is_instance_valid(p) and not p.is_inside_tree():
+				p.free()
+				freed += 1
+		print("[bench] freed %d out-of-tree player presences before quitting" % freed)
 	get_tree().quit()

@@ -30,6 +30,14 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
   failed to load and only the Master bus existed (music, effects and volume settings broken). The gate only sits on
   the voice-chat buses, which are online-only.
 
+### Engine compatibility (Godot 4.6.3 running a 4.5.2 game)
+- **Characters no longer T-pose** (`src/compat/newer_engine.gd`, autoload `PortCompat`): up to Godot 4.5,
+  `MeshInstance3D.skeleton` defaulted to `".."`, so the game's character scenes never store it; 4.6 defaults to an
+  empty path and drew every character unanimated in its bind pose. An empty skeleton path on a mesh directly under a
+  `Skeleton3D` is set back to `".."` as the mesh enters the tree. Only active on 4.6+. *Why:* user report from a PC
+  test run (players T-posing in Manufacture Gun); confirmed with side-by-side 4.5.2/4.6.3 screenshots and a rig dump
+  (bone animation identical, only the mesh's skeleton link missing). Same bug the Buckshot port fixed.
+
 ### Settings overrides (`patches/versions.json` `overrides.common`)
 - `application/config/use_custom_user_dir` + `custom_user_dir_name = MachinePartyAndroidPort`: our data never mixes
   with the PC game's saves.

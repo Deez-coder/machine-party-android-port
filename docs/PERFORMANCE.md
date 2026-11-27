@@ -40,7 +40,31 @@ open problems). Run-to-run spread was under 1%.
 - Phones are much weaker in CPU than this PC relative to their GPU, so the CPU savings should matter at least as much
   there. **Not yet measured on a phone.** The desktop Forward+ path is also not the renderer the phone will use.
 
-**Recommendation:** Godot **4.6.3**. Same speed as 4.7.2, and the Buckshot port's 19 engine patches are already
+> **Correction (same day): the table above favours 4.6/4.7 unfairly.** On 4.6+ every character was drawn
+> unskinned in its bind pose (T-pose; see CHANGELOG, `PortCompat`), so those engines skipped the skinning work.
+> Re-measured with the fix below.
+
+### 1b. Re-measured with the skeleton fix (4.5.2 vs 4.6.3)
+
+Same setup, 2 runs per engine and scene, engines alternated; all 12 runs completed. The PC was noisier during this
+session (4.5.2's own numbers are worse than in the first table and p95 times doubled), so compare within this table
+only.
+
+| Scene (4 players) | Engine | Frame ms (avg / p95) | GPU ms | Render CPU ms |
+| --- | --- | --- | --- | --- |
+| Chisel Gauntlet (split) | 4.5.2 | 28.95 / 59.1 | 12.36 | 16.20 |
+| | 4.6.3 | 25.48 / 55.9 | 12.94 | 14.88 |
+| Knife at the Office (split) | 4.5.2 | 27.69 / 57.6 | 10.63 | 14.48 |
+| | 4.6.3 | 26.47 / 57.0 | 11.34 | 14.14 |
+| Manufacture Gun (shared) | 4.5.2 | 9.11 / 15.6 | 5.33 | 3.59 |
+| | 4.6.3 | 9.21 / 14.2 | 6.65 | 3.42 |
+
+- Frame time on 4.6.3: −12% / −4% / +1%. The lead is much smaller than the first table suggested.
+- **GPU time is 5-25% higher on 4.6.3** in every scene; render CPU is 2-8% lower.
+- Phones are usually GPU-bound in 3D, so on a phone 4.6.3 could come out **slower**. This has to be settled on the
+  phone (Android, Mobile renderer, clock × busy) before more engine work is built on 4.6.3.
+
+**Earlier recommendation (before the correction):** Godot **4.6.3**. Same speed as 4.7.2, and the Buckshot port's 19 engine patches are already
 written for it. To be confirmed on the phone with the Phase 2b test build (4.5.2 vs 4.6.3, official Android
 templates, same scenes).
 

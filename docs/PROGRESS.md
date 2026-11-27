@@ -26,7 +26,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 | gdsdecomp on the phone | Not included | User (2026-11-27) | Scripts load unchanged (bytecode 101), and no script patches are planned. GDRE Tools stays a PC-only analysis tool. |
 | Touch player | Presented to the game as a virtual controller (joypad device) | User (2026-11-27) | The game's joypad paths are complete in every minigame; no mouse emulation to get wrong. |
 | Fewer than 2 people | Shared-phone 2-player touch layout (left and right halves) | User (2026-11-27) | Local co-op needs 2+ players and has no bots; adding bots would change gameplay. |
-| Engine version | **Recommended 4.6.3, awaiting the user** (PC data in; phone check in Phase 2b) | User + Claude | PC: 4.6.3 and 4.7.2 are 11-17% faster per frame than 4.5.2 and within 1-2% of each other; 4.6.3 has the 19 Buckshot patches ready. |
+| Engine version | **Godot 4.6.3** (decided 2026-11-27; phone check in Phase 2b) | User | PC: 4.6.3 and 4.7.2 are 11-17% faster per frame than 4.5.2 and within 1-2% of each other; 4.6.3 has the 19 Buckshot patches ready. |
 | Online play on desktop test builds | Steam never loaded | Claude | GodotSteam is not loaded in our builds, so test runs never sign in to the developer's Steam account or touch the PC game's saves (custom user dir). |
 
 ## Key findings
