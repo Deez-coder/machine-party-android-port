@@ -201,6 +201,30 @@ Knife at the Office looks the same (frames differ only by random spawn positions
 still shows (the view runs whenever the intermission is visible). 2 players: window 3D skipped; 3 players: kept (a
 quarter of the window is uncovered). Phone measurement: next.
 
+### 2f. All minigames, and our engine's shadow patches (PC, 2026-11-30)
+
+**Views across all 15 minigames** (4 players, report only): the hidden window 3D is skipped in every split-screen
+minigame (Chisel Gauntlet, Duck Hunt, Knife at the Office, Burn Recycle); the intermission view is idle in all of
+them; shared-screen minigames have no other costly views. One more found and fixed: Chisel Gauntlet's
+**dead-players lobby** view (update always, 1,340 shadow draws, more than a player view) whose screen hangs in a room
+20 m under the arena; it now renders only while that screen is inside a drawn camera's view. Chisel 4P draw calls
+9,946 → 5,923. (DvdRoomba and JunkPlatform did not start from the test driver; to check.)
+
+**Our engine** (engine/patches, Windows build of 4.6.3 + the Buckshot port's shadow patches). PC with 8 GB RAM from
+here on. 4 players, Medium preset, all fixes above, 2 runs each (GPU ms per frame / frame ms):
+
+| | Knife at the Office | Chisel Gauntlet |
+| --- | --- | --- |
+| stock 4.6.3 | 4.04 / 10.2 | 4.02 / 8.4 |
+| ours, shadow refresh 1 (as made; back-facing shadow skip only) | 3.61 / 8.6 (−11%) | 3.73 / 7.6 (−7%) |
+| ours, shadow refresh 2 (Medium) | **3.32 / 7.7 (−18%)** | **3.02 / 6.0 (−25%)** |
+| ours, shadow refresh 3 (Low) | 3.29 / 7.8 (−19%) | 2.87 / 5.5 (−29%) |
+
+Screenshots: lighting and shadows look the same; the remaining picture differences are gameplay state (input timing
+is not deterministic between runs). A moving shadow trails by one frame at refresh 2. Refresh 3 adds little over 2,
+so Medium uses 2. The phone (Mobile renderer, more shadow-bound) should gain more; to be measured with an Android
+build of our engine.
+
 ## 2c. Phone baseline per minigame
 
 Not started (Phase 5).

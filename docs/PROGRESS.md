@@ -109,3 +109,8 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   ones.
 - Studied the Buckshot port's shadow work for next steps: shadow-update budget and back-facing shadow skip (engine
   patches, need our own engine build), shadow caster masks, shadows that change nothing on screen.
+- Per-view report across all 15 minigames: one more hidden view fixed (Chisel's dead-players lobby; draw calls
+  −40%). Our own engine started: Godot 4.6.3 + 10 of the Buckshot port's engine patches (`engine/patches`), Windows
+  build for PC tests (`engine/build_windows.bat`; VS 2026 needed SCons 4.11 and a clean PATH). PC: back-facing
+  shadow skip −7 to −11% GPU time, shadow refresh 2 (Medium) −18 to −25% ([PERFORMANCE.md](PERFORMANCE.md) 2f).
+  Next: Android build of our engine, then measure everything on the phone.
