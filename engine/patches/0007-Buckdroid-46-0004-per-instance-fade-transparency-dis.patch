@@ -1,7 +1,7 @@
 From 95753310751ac521162b44a258df5248bc774ba0 Mon Sep 17 00:00:00 2001
 From: buckdroid <buckdroid@localhost>
 Date: Tue, 24 Nov 2026 15:28:39 +0300
-Subject: [PATCH 07/11] Buckdroid 46-0004: per-instance fade (transparency,
+Subject: [PATCH 07/12] Buckdroid 46-0004: per-instance fade (transparency,
  distance fade) in the Mobile renderer, ported from Forward+
 
 ---

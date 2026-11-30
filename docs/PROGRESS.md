@@ -120,3 +120,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   15-16 fps). Stock 4.6.3 with the PortRender fixes: Knife 60 fps, Chisel ~48 fps; ours: 60 / 60, Knife with 10%
   less GPU load ([PERFORMANCE.md](PERFORMANCE.md) 2g). The phone was not connected at first (cable); worked after
   reseating.
+- Fast survey of all 15 minigames on the phone (our engine, Medium): 14/15 at 60 fps with 4 players, Forklift
+  Certified ~47 fps (2P ~57) ([PERFORMANCE.md](PERFORMANCE.md) 2c). Engine patch 0012: shadow budget for spot lights
+  (no gain in Forklift on the phone). Forklift is per-pixel bound (½ scale → 60 fps). Phone heat-throttled after ~1.5 h
+  of benchmarks; experiments paused. User: lower-end phones need more optimisation or graphics trade-offs (next).

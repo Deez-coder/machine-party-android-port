@@ -1,0 +1,46 @@
+From 4f7194d2b9bb6f80d6b9a90c14551fb131263f02 Mon Sep 17 00:00:00 2001
+From: Deez-coder <Deez-coder@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 19:39:10 +0300
+Subject: [PATCH 12/12] Machine Party port: shadow-update budget for spot
+ lights (port_spot_update_interval)
+
+---
+ servers/rendering/renderer_scene_cull.cpp | 7 +++++--
+ servers/rendering/rendering_server.cpp    | 1 +
+ 2 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
+index 4b6383e..6c1a35a 100644
+--- a/servers/rendering/renderer_scene_cull.cpp
++++ b/servers/rendering/renderer_scene_cull.cpp
+@@ -3484,10 +3484,13 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
+ 			// Read every frame (not cached), so the game can change it while running (the heat guard does).
+ 			int bd_parab_interval = MAX(1, (int)GLOBAL_GET_CACHED(int, "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval"));
+ 			int bd_cube_interval = MAX(1, (int)GLOBAL_GET_CACHED(int, "rendering/lights_and_shadows/positional_shadow/port_cube_update_interval"));
++			// Machine Party port: spot lights too (.../port_spot_update_interval), e.g. headlights on moving vehicles.
++			int bd_spot_interval = MAX(1, (int)GLOBAL_GET_CACHED(int, "rendering/lights_and_shadows/positional_shadow/port_spot_update_interval"));
+ 			uint64_t bd_frame = Engine::get_singleton()->get_frames_drawn();
+ 			bool bd_deferred = false;
+-			if (light->is_shadow_dirty() && RSG::light_storage->light_get_type(ins->base) == RS::LIGHT_OMNI) {
+-				int bd_interval = RSG::light_storage->light_omni_get_shadow_mode(ins->base) == RS::LIGHT_OMNI_SHADOW_DUAL_PARABOLOID ? bd_parab_interval : bd_cube_interval;
++			RS::LightType bd_type = RSG::light_storage->light_get_type(ins->base);
++			if (light->is_shadow_dirty() && (bd_type == RS::LIGHT_OMNI || bd_type == RS::LIGHT_SPOT)) {
++				int bd_interval = bd_type == RS::LIGHT_SPOT ? bd_spot_interval : (RSG::light_storage->light_omni_get_shadow_mode(ins->base) == RS::LIGHT_OMNI_SHADOW_DUAL_PARABOLOID ? bd_parab_interval : bd_cube_interval);
+ 				if (bd_interval > 1 && bd_frame - light->bd_last_shadow_frame < (uint64_t)bd_interval) {
+ 					bd_deferred = true; // keep the change pending; the current shadow stays valid until then
+ 				}
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index 39aaa84..af2792b 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -3713,6 +3713,7 @@ void RenderingServer::init() {
+ 	// Buckdroid: shadow-update budget for omni lights (1 = every frame, Godot's behaviour).
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval", PROPERTY_HINT_RANGE, "1,8,1"), 1);
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/lights_and_shadows/positional_shadow/port_cube_update_interval", PROPERTY_HINT_RANGE, "1,8,1"), 1);
++	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/lights_and_shadows/positional_shadow/port_spot_update_interval", PROPERTY_HINT_RANGE, "1,8,1"), 1);
+ 	GLOBAL_DEF("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality.mobile", 0);
+ 	GLOBAL_DEF("rendering/lights_and_shadows/positional_shadow/atlas_16_bits", true);
+ 
+-- 
+2.53.0.windows.2
+

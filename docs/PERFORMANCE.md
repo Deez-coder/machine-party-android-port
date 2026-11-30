@@ -246,7 +246,43 @@ checks in 2e/2f).
 
 ## 2c. Phone baseline per minigame
 
-Not started (Phase 5).
+**2026-11-30, our engine, Medium, S24 Ultra.** Fast survey: one install, no cool-down waits (battery 31.6 → 34.8 °C
+over the session), 8 s warm-up, 12 s measured, 60 fps cap. GPU load = clock (MHz) × busy, sampled over adb; about
+1,000 is the GPU saturated at its top clock. "Round ended early": the test driver's simple input loses quickly
+there, so fewer frames were measured (still valid).
+
+| Minigame | 4P frame ms | 4P GPU load | 2P frame ms | 2P GPU load |
+| --- | --- | --- | --- | --- |
+| ForkliftCertified | 21.1 | 978 | 17.6 | 909 |
+| KnifeAtTheOffice | 16.7 | 870 | 16.7 | 569 |
+| BurnRecycle | 16.7 | 701 | 16.7 | 392 |
+| ChiselGauntlet | 16.9 | 687 | 16.9 | 516 |
+| DuckHunt | 16.7 | 609 | 16.7 | 515 |
+| ExplodingCollarRace | 16.7 | 431 | 16.7 | 408 |
+| ManufactureGun | 16.7 | 377 | 16.7 | 324 |
+| GreenPea | 16.7 | 241 | 16.7 | 195 |
+| EscalatorPit | 16.7 | 223 | 16.7 | 217 |
+| SmokeBreak | 16.7 | 221 | 16.7 | 191 |
+| DiscoDodge | 16.7 | 192 | 16.7 | 187 |
+| SpineBreaker | 16.7 | 175 | 16.7 | 158 |
+| DvdRoomba | 16.7 (round ended early) | 130 | 16.7 (round ended early) | 120 |
+| JunkPlatform | 16.7 (round ended early) | 127 | 16.7 (round ended early) | 119 |
+| TrainRace | 16.7 (round ended early) | 125 | 16.7 (round ended early) | 122 |
+
+**Reading it:** 14 of 15 minigames hold 60 fps at 4 players, all but one at 2 players. Forklift Certified is the
+exception (~47 fps at 4P, ~57 at 2P): 16 shadowed lights (8 moving forklift headlights, 4 whole-level omni lights
+of 48 m range, 4 spots); its moving spot lights weren't covered by the shadow budget (engine patch 0012 adds them).
+For weaker phones (roughly 1/4 to 1/3 of this GPU), anything above ~250-300 here will miss 30 fps on Medium:
+Forklift, Knife, Burn Recycle, Chisel, Duck Hunt, and probably Exploding Collar Race and Manufacture Gun. That is
+the target list for the Low preset.
+
+**Forklift Certified, what costs (phone, 4P, our engine, 2026-11-30):**
+- Shadow budget for spot lights (engine patch 0012): no change on the phone (A B B A: 22.8 / 23.1 ms). Kept (harmless,
+  helps other scenes with moving spots), but redrawing moving shadows is not Forklift's problem.
+- One feature off per run: shadows off 22.9 → 18.1 ms; **3D scale ½ → 16.7 ms (60 fps cap)**. Unlike the split-
+  screen scenes, Forklift is mostly per-pixel bound: many lights reach every pixel (4 whole-level omni lights,
+  8 headlights), each with soft-shadow filtering. Hard shadows / post / environment runs were invalid: the phone
+  had reached 36.6 °C and the GPU throttled to 470-700 MHz. To redo after cooling.
 
 ## 3. Install time
 

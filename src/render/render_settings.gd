@@ -30,7 +30,7 @@
 ##         room 20 m under the arena, so it renders only while that screen is inside a drawn camera's view.
 ##      PC, Knife at the Office 4P: a and b did a third of all shadow draws (root 1,132 + intermission 1,390
 ##      of 9,326 per frame).
-##   7. shadow refresh (needs our engine, engine/patches 0001-0002): a changed omni shadow is redrawn at most every
+##   7. shadow refresh (needs our engine, engine/patches 0001-0002): a changed omni or spot shadow is redrawn at most every
 ##      n-th frame; a moving shadow trails by up to n-1 frames. Same frame in every split-screen view.
 ##
 ## Presets (defaults per platform; every value can be overridden in graphics.ini):
@@ -55,6 +55,7 @@ const PRESETS := {
 # Our engine's shadow-update budget (engine/patches 0001-0002); stock engines don't have these settings.
 const PARABOLOID_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval"
 const CUBE_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_cube_update_interval"
+const SPOT_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_spot_update_interval"
 const IN_WORLD_SCREEN_ROOMS := [&"DeadLobby"]  # rooms holding a 3D view's screen; see 6c
 const NO_SHADOW_DISTANCE := ["knife_at_the_office"]  # node-path fragments of minigames where shadows are information
 
@@ -93,6 +94,8 @@ func set_shadow_refresh(n: int) -> void:
 	if ProjectSettings.has_setting(PARABOLOID_INTERVAL):
 		ProjectSettings.set_setting(PARABOLOID_INTERVAL, shadow_refresh)
 		ProjectSettings.set_setting(CUBE_INTERVAL, shadow_refresh)
+	if ProjectSettings.has_setting(SPOT_INTERVAL):
+		ProjectSettings.set_setting(SPOT_INTERVAL, shadow_refresh)
 
 
 func _read_settings() -> void:
