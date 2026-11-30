@@ -19,6 +19,9 @@ lists what was taken or adapted from earlier work, so every piece's origin is cl
 | `tools/make_test_apk.py` | `tools/make_test_apk.py` | Adapted: zipalign + apksigner with a local test key, `--embed` mode for official templates |
 | `tools/phone_bench.py`, `tools/pc_bench.py`, `tools/compare_shots.gd` | — | New |
 | `patches/versions.json`, `patches/autoloads.json` | same files | Same structure; new content for this game |
+| `engine/patches/0001-0010` | `engine/godot46` commits (patches46 0001-0006, 0013-0015, 0017) | Cherry-picked unchanged onto 4.6.3-stable; 0011 renames their settings to `port_*` (see engine/README.md) |
+| `engine/build_windows.bat` | `engine/build_windows.bat` | Adapted: 4.6.3, release template, Vulkan only, PATH and SCons fixes for VS 2026 |
+| `src/render/render_settings.gd` | `src/render/render_settings.gd` | Structure and the zero-energy shadow idea; presets, shadow distance, hidden-view skipping are new |
 
 ## From the hand-off document (HANDOFF-GODOT-PORTING.md, kept local)
 

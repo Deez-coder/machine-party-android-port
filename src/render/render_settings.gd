@@ -26,24 +26,36 @@
 ##         skipped; its 2D (the split-screen pictures, HUD) is drawn as before.
 ##      b. The intermission screen's view (1920x1080, set to update always) while the intermission scene is hidden,
 ##         i.e. during minigames. It rendered the minigame's world and its shadows behind a hidden screen.
-##      PC, Knife at the Office 4P: these two views did a third of all shadow draws (root 1,132 + intermission 1,390
+##      c. Chisel Gauntlet's dead-players lobby view (update always, as costly as a player view): its screen hangs in a
+##         room 20 m under the arena, so it renders only while that screen is inside a drawn camera's view.
+##      PC, Knife at the Office 4P: a and b did a third of all shadow draws (root 1,132 + intermission 1,390
 ##      of 9,326 per frame).
+##   7. shadow refresh (needs our engine, engine/patches 0001-0002): a changed omni shadow is redrawn at most every
+##      n-th frame; a moving shadow trails by up to n-1 frames. Same frame in every split-screen view.
 ##
 ## Presets (defaults per platform; every value can be overridden in graphics.ini):
-##   high:   PC look (cube shadows, unlimited shadow distance, soft shadows 2, full resolution). Desktop default.
-##   medium: dual-paraboloid omni shadows, everything else as high. Android default (auto). Screenshots (PC, Mobile
+##   high:   PC look (cube shadows, unlimited shadow distance, soft shadows 2, full resolution, shadows redrawn every
+##           frame). Desktop default.
+##   medium: dual-paraboloid omni shadows, moving shadows redrawn every 2nd frame, everything else as high. Android default (auto). Screenshots (PC, Mobile
 ##           renderer) look practically identical to cube; S24 Ultra, Knife 4P split: 59 -> 25.5 ms.
-##   low:    medium + shadows within 16 m of the camera, hard shadows, 3D scale 0.85, 30 fps.
+##   low:    medium + shadows within 16 m of the camera, hard shadows, 3D scale 0.85, 30 fps, shadows every 3rd frame.
 ## Shadow distance is never applied in minigames whose shadows hide information (NO_SHADOW_DISTANCE): Knife at the
 ## Office is a dark fog-of-war level where walls' shadows hide other players; a cut-off let light through walls.
 extends Node
 
 const ZERO_ENERGY := 0.01
 const PRESETS := {
-	"high": {"shadow_distance": 0.0, "omni_shadows": "cube", "shadow_softness": 2, "render_scale": 1.0, "fps_cap": 60},
-	"medium": {"shadow_distance": 0.0, "omni_shadows": "paraboloid", "shadow_softness": 2, "render_scale": 1.0, "fps_cap": 60},
-	"low": {"shadow_distance": 16.0, "omni_shadows": "paraboloid", "shadow_softness": 0, "render_scale": 0.85, "fps_cap": 30},
+	"high": {"shadow_distance": 0.0, "omni_shadows": "cube", "shadow_softness": 2, "render_scale": 1.0, "fps_cap": 60,
+			"shadow_refresh": 1},
+	"medium": {"shadow_distance": 0.0, "omni_shadows": "paraboloid", "shadow_softness": 2, "render_scale": 1.0,
+			"fps_cap": 60, "shadow_refresh": 2},
+	"low": {"shadow_distance": 16.0, "omni_shadows": "paraboloid", "shadow_softness": 0, "render_scale": 0.85,
+			"fps_cap": 30, "shadow_refresh": 3},
 }
+# Our engine's shadow-update budget (engine/patches 0001-0002); stock engines don't have these settings.
+const PARABOLOID_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval"
+const CUBE_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_cube_update_interval"
+const IN_WORLD_SCREEN_ROOMS := [&"DeadLobby"]  # rooms holding a 3D view's screen; see 6c
 const NO_SHADOW_DISTANCE := ["knife_at_the_office"]  # node-path fragments of minigames where shadows are information
 
 var is_android := OS.get_name() == "Android"
@@ -53,6 +65,7 @@ var omni_shadows := "cube"
 var shadow_softness := 2
 var render_scale := 1.0
 var fps_cap := 0
+var shadow_refresh := 1
 
 var _lights: Array[Light3D] = []     # lights that cast shadows as made
 var _parked := {}                    # instance id -> true while a zero-energy light's shadow is switched off
@@ -60,8 +73,10 @@ var _parked := {}                    # instance id -> true while a zero-energy l
 
 func _ready() -> void:
 	_read_settings()
-	print("[port] render: preset=%s shadow_distance=%.1f omni=%s softness=%d scale=%.2f fps_cap=%d" % [
-			preset, shadow_distance, omni_shadows, shadow_softness, render_scale, fps_cap])
+	print("[port] render: preset=%s shadow_distance=%.1f omni=%s softness=%d scale=%.2f fps_cap=%d shadow_refresh=%d%s" % [
+			preset, shadow_distance, omni_shadows, shadow_softness, render_scale, fps_cap, shadow_refresh,
+			"" if ProjectSettings.has_setting(PARABOLOID_INTERVAL) else " (engine without the shadow budget: ignored)"])
+	set_shadow_refresh(shadow_refresh)
 	RenderingServer.positional_soft_shadow_filter_set_quality(shadow_softness)
 	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_softness)
 	if is_android:
@@ -70,6 +85,14 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	for n in get_tree().root.find_children("*", "Light3D", true, false):
 		_on_node_added(n)
+
+
+## 7: a moving omni light's shadow is redrawn every n-th frame (1 = every frame). Read by the engine every frame.
+func set_shadow_refresh(n: int) -> void:
+	shadow_refresh = clampi(n, 1, 4)
+	if ProjectSettings.has_setting(PARABOLOID_INTERVAL):
+		ProjectSettings.set_setting(PARABOLOID_INTERVAL, shadow_refresh)
+		ProjectSettings.set_setting(CUBE_INTERVAL, shadow_refresh)
 
 
 func _read_settings() -> void:
@@ -84,6 +107,7 @@ func _read_settings() -> void:
 	shadow_softness = clampi(int(_num(g.call("shadow_softness"), p.shadow_softness)), 0, 3)
 	render_scale = clampf(_num(g.call("render_scale"), p.render_scale), 0.5, 1.0)
 	fps_cap = int(_num(g.call("fps_cap"), p.fps_cap))
+	shadow_refresh = clampi(int(_num(g.call("shadow_refresh"), p.shadow_refresh)), 1, 4)
 
 
 static func _num(text: String, fallback: float) -> float:
@@ -139,11 +163,11 @@ var _n_distance_skipped := 0
 
 func stats() -> String:
 	var idle := 0
-	for sv: SubViewport in _intermission_views:
+	for sv: SubViewport in _gated_views:
 		idle += int(sv.render_target_update_mode == SubViewport.UPDATE_DISABLED)
-	return "preset=%s shadow lights=%d paraboloid=%d distance=%d (kept: %d) parked=%d window_3d_skipped=%s intermission_views_idle=%d/%d" % [
+	return "preset=%s shadow lights=%d paraboloid=%d distance=%d (kept: %d) parked=%d window_3d_skipped=%s gated_views_idle=%d/%d" % [
 			preset, _lights.size(), _n_paraboloid, _n_distance, _n_distance_skipped, _parked.size(), _root_3d_skipped,
-			idle, _intermission_views.size()]
+			idle, _gated_views.size()]
 
 
 ## A light leaving the tree gets its own shadow setting back (it may enter again, e.g. a pooled effect).
@@ -156,7 +180,7 @@ func _forget(l: Light3D) -> void:
 ## 6: views nobody can see.
 var skip_hidden_views := true
 var _split_rects: Array[TextureRect] = []
-var _intermission_views := {}        # SubViewport -> [owner scene root, its own update mode]
+var _gated_views := {}               # SubViewport -> [Callable: is its picture seen?, its own update mode]
 var _root_3d_skipped := false
 
 
@@ -166,29 +190,72 @@ var _known_subviewports: Array[SubViewport] = []
 func _track_hidden_view(sv: SubViewport) -> void:
 	_known_subviewports.append(sv)
 	sv.tree_exiting.connect(func(): _known_subviewports.erase(sv), CONNECT_ONE_SHOT)
-	# The intermission screen: <IntermissionManager>/viewport_intermission screen/SubViewport.
 	var holder := sv.get_parent()
+	var shown := Callable()
+	# b. The intermission screen: <IntermissionManager>/viewport_intermission screen/SubViewport.
 	var owner_root := holder.get_parent() if holder else null
-	if holder and holder.name == &"viewport_intermission screen" and owner_root and \
-			"viewport_screen_enabled" in owner_root:
-		_intermission_views[sv] = [owner_root, sv.render_target_update_mode]
+	if holder and holder.name == &"viewport_intermission screen" and owner_root is Node3D and 			"viewport_screen_enabled" in owner_root:
+		shown = (owner_root as Node3D).is_visible_in_tree
+	# c. In-world screens shown only in a room of their own (Chisel Gauntlet's dead-players lobby, 20 m under the
+	#    arena): rendered while one of the room's screens is inside the view of a camera that is being drawn.
+	elif holder is Node3D and holder.name in IN_WORLD_SCREEN_ROOMS:
+		var screens: Array[MeshInstance3D] = []
+		for c in holder.get_children():
+			if c is MeshInstance3D:
+				screens.append(c)
+		if not screens.is_empty():
+			shown = _any_camera_sees.bind(screens, sv)
+	if shown.is_valid():
+		_gated_views[sv] = [shown, sv.render_target_update_mode]
 		sv.tree_exiting.connect(func():  # leave it as the game made it
-			sv.render_target_update_mode = _intermission_views[sv][1]
-			_intermission_views.erase(sv), CONNECT_ONE_SHOT)
+			sv.render_target_update_mode = _gated_views[sv][1]
+			_gated_views.erase(sv), CONNECT_ONE_SHOT)
 
 
 func _update_hidden_views() -> void:
-	for sv: SubViewport in _intermission_views:
-		var entry: Array = _intermission_views[sv]
-		var shown: bool = not skip_hidden_views or (entry[0] as Node3D).is_visible_in_tree()
-		var mode: int = entry[1] if shown else SubViewport.UPDATE_DISABLED
-		if sv.render_target_update_mode != mode:
-			sv.render_target_update_mode = mode
 	var root := get_viewport()
 	var skip := skip_hidden_views and _split_views_cover(root.get_visible_rect())
 	if skip != _root_3d_skipped:
 		_root_3d_skipped = skip
 		root.disable_3d = skip
+	for sv: SubViewport in _gated_views:
+		var entry: Array = _gated_views[sv]
+		var shown: bool = not skip_hidden_views or (entry[0] as Callable).call()
+		var mode: int = entry[1] if shown else SubViewport.UPDATE_DISABLED
+		if sv.render_target_update_mode != mode:
+			sv.render_target_update_mode = mode
+
+
+## True when a visible screen mesh is (at least partly) inside the frustum of a camera that is drawn this frame.
+func _any_camera_sees(screens: Array[MeshInstance3D], own: SubViewport) -> bool:
+	var vps: Array[Viewport] = []
+	if not get_viewport().disable_3d:
+		vps.append(get_viewport())
+	for sv in _known_subviewports:
+		if sv != own and is_instance_valid(sv) and not sv.disable_3d and 				sv.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			vps.append(sv)
+	for vp in vps:
+		var cam := vp.get_camera_3d()
+		if cam == null:
+			continue
+		var planes := cam.get_frustum()
+		for m in screens:
+			if m.is_visible_in_tree() and _aabb_in_frustum(m.global_transform * m.get_aabb(), planes):
+				return true
+	return false
+
+
+static func _aabb_in_frustum(box: AABB, planes: Array[Plane]) -> bool:
+	for pl in planes:
+		# Outside if every corner is in front of a plane (Godot's frustum planes face outwards).
+		var outside := true
+		for i in 8:
+			if not pl.is_point_over(box.get_endpoint(i)):
+				outside = false
+				break
+		if outside:
+			return false
+	return true
 
 
 ## True when visible, opaque pictures of 3D sub-views cover the whole window (checked on a grid of points).

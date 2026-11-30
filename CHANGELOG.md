@@ -52,7 +52,11 @@ docs/PERFORMANCE.md 2b.
 - **Views nobody can see are not rendered** (every platform, no visible change): the window's own 3D view while the
   local split-screen pictures cover the whole window (1, 2, 4 players), and the intermission screen's view while the
   intermission scene is hidden (it was set to update always and drew the minigame's world and shadows during play).
-  PC, 4 players: GPU time −37% in Knife at the Office, −22% in Chisel Gauntlet (docs/PERFORMANCE.md 2e).
+  PC, 4 players: GPU time −37% in Knife at the Office, −22% in Chisel Gauntlet (docs/PERFORMANCE.md 2e). Also
+  Chisel Gauntlet's dead-players lobby view (update always; its screen hangs in a room under the arena): rendered
+  only while that screen is inside the view of a camera being drawn. Chisel 4P draw calls 9,946 → 5,923.
+- **Shadow refresh** (`shadow_refresh` in graphics.ini; needs our engine, engine/patches 0001-0002): a moving
+  light's shadow is redrawn every n-th frame. High 1 (as made), Medium 2, Low 3. Ignored on stock engines.
 - **32-bit shadow atlas on every viewport on Android** (Buckshot lesson: the 16-bit atlas lost shadows on Adreno).
 - Android fps cap from the preset (60 / 30); desktop keeps the game's own frame-rate settings.
 

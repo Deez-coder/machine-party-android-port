@@ -1,0 +1,39 @@
+# Engine
+
+The port runs the game on a self-built **Godot 4.6.3-stable** (the game was made with 4.5.2; see
+docs/PERFORMANCE.md 1-2a for why 4.6.3). Godot is MIT-licensed (its LICENSE.txt). The engine source is not stored in
+this repository: `engine/godot46/` is a local, gitignored checkout of the official 4.6.3-stable tag, and our changes
+live as patch files in `engine/patches/`.
+
+## Get the source and apply the patches
+
+```text
+git clone --branch 4.6.3-stable https://github.com/godotengine/godot.git engine/godot46
+git -C engine/godot46 am ../patches/*.patch
+```
+
+## Patches
+
+Most come from the Buckshot Roulette port (Buckdroid Roulette, same author; see REUSE.md). Settings added by the
+patches are project settings that our installer sets (`patches/versions.json`) or PortRender changes at run time.
+
+| Patch | What it does | Default |
+| --- | --- | --- |
+| 0001, 0002 | **Shadow-update budget**: an omni light whose shadow changed redraws it at most once every N frames (`rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval` and `.../port_cube_update_interval`); the change stays pending and is drawn later. Read every frame, so it can change while the game runs. Works across split-screen views: Godot tracks one shadow version per light, so all views redraw a light in the same frame. | 1 (Godot's behaviour) |
+| 0003 | Shader: skips omni shadow lookups on surfaces facing away from the light (their result is unused there). Materials whose lighting reaches back faces keep them. | always |
+| 0004-0006 | Android: requests 60 Hz for the game's surface (`display/window/port_preferred_refresh_rate`) and turns off touch boost (the panel otherwise returns to 120 Hz on every touch). | 0 = system |
+| 0007 | Mobile renderer: per-instance fade (`transparency`, distance fade), ported from Forward+ (the Mobile renderer ignored it). | always |
+| 0008 | etcpak texture compression in export templates (the launcher converts textures on the phone). | - |
+| 0009, 0010 | Android cursor fixes (no Java asset lookups for an unchanged cursor; pointer shown again after hiding). | always |
+| 0011 | Neutral `port_*` names for the settings above. | - |
+
+Not taken yet (need the launcher, Phase 6): launcher entry activity and separate game process, app label and
+package, the views' 60 Hz preference (uses launcher classes), `disable_path_overrides=no` build flag (a build option,
+not a patch: needed so `--main-pack` works from the app folder).
+
+## Build
+
+- Windows runtime for desktop tests: `engine\build_windows.bat` (Visual Studio 2026 C++ tools, SCons 4.10+ in
+  `.cache\scons`; see the script). Output `engine/godot46/bin/godot.windows.template_release.x86_64.exe`.
+- Android templates: Phase 6 (`disable_path_overrides=no`, `swappy=yes`, the Buckshot port's
+  `build_android46.bat` as the model).
