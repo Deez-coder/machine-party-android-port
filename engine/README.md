@@ -35,5 +35,7 @@ not a patch: needed so `--main-pack` works from the app folder).
 
 - Windows runtime for desktop tests: `engine\build_windows.bat` (Visual Studio 2026 C++ tools, SCons 4.10+ in
   `.cache\scons`; see the script). Output `engine/godot46/bin/godot.windows.template_release.x86_64.exe`.
-- Android templates: Phase 6 (`disable_path_overrides=no`, `swappy=yes`, the Buckshot port's
-  `build_android46.bat` as the model).
+- Android template (arm64): `engineuild_android.bat [release]` (JDK 17 and Android SDK/NDK from `ANDROID_TOOLS`,
+  default the Buckshot port's workspace; `disable_path_overrides=no`; no Swappy yet). Output
+  `engine/godot46/bin/android_debug.apk` (about 30 MB, package com.godot.game for tests). About 10 minutes for the
+  native part with 6 jobs, then Gradle.

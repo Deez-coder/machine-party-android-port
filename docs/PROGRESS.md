@@ -114,3 +114,5 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   build for PC tests (`engine/build_windows.bat`; VS 2026 needed SCons 4.11 and a clean PATH). PC: back-facing
   shadow skip −7 to −11% GPU time, shadow refresh 2 (Medium) −18 to −25% ([PERFORMANCE.md](PERFORMANCE.md) 2f).
   Next: Android build of our engine, then measure everything on the phone.
+- Android template of our engine builds (`engine/build_android.bat`); test APKs ready on our engine and on stock
+  4.6.3 with the same data. Not yet run on the phone (phone not connected).
