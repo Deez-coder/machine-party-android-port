@@ -461,9 +461,9 @@ func _report_viewports() -> void:
 		var r := vp.get_viewport_rid()
 		var info := func(type, what) -> int: return RenderingServer.viewport_get_render_info(r, type, what)
 		var cam := vp.get_camera_3d()
-		print("[bench]   viewport %s size=%s update=%s 3d_off=%s atlas=%d cam_mask=%s | visible draws=%d prims=%d | shadow draws=%d objects=%d prims=%d | gpu=%.2f ms" % [
+		print("[bench]   viewport %s size=%s update=%s 3d_off=%s scale=%.2f atlas=%d cam_mask=%s | visible draws=%d prims=%d | shadow draws=%d objects=%d prims=%d | gpu=%.2f ms" % [
 			vp.get_path() if vp != get_viewport() else NodePath("root"), vp.size if vp is SubViewport else vp.get_visible_rect().size,
-			vp.render_target_update_mode if vp is SubViewport else "-", vp.disable_3d, vp.positional_shadow_atlas_size,
+			vp.render_target_update_mode if vp is SubViewport else "-", vp.disable_3d, vp.scaling_3d_scale, vp.positional_shadow_atlas_size,
 			cam.cull_mask if cam else "-",
 			info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
 			info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),

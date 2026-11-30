@@ -55,8 +55,14 @@ docs/PERFORMANCE.md 2b.
   PC, 4 players: GPU time −37% in Knife at the Office, −22% in Chisel Gauntlet (docs/PERFORMANCE.md 2e). Also
   Chisel Gauntlet's dead-players lobby view (update always; its screen hangs in a room under the arena): rendered
   only while that screen is inside the view of a camera being drawn. Chisel 4P draw calls 9,946 → 5,923.
+- **Dynamic resolution** (`min_render_scale` in graphics.ini): the views players look at lower their 3D resolution
+  while the GPU misses the frame budget (90% of 1/fps cap) and raise it again when there is room; FSR 1 upscaling
+  below full resolution. High off (as made), Medium down to 0.75, Low down to 0.5. Never applied to views that
+  render data rather than a picture (Knife at the Office's fog-of-war mask); the fixed `render_scale` now skips those
+  too (it used to scale them on Low). *Why:* Forklift Certified is per-pixel bound on the phone (½ scale: 47 → 60 fps)
+  and weaker phones will be in more scenes.
 - **Shadow refresh** (`shadow_refresh` in graphics.ini; needs our engine, engine/patches 0001-0002): a moving
-  light's shadow is redrawn every n-th frame. High 1 (as made), Medium 2, Low 3. Ignored on stock engines.
+  light's shadow (omni and, from engine patch 0012, spot) is redrawn every n-th frame. High 1 (as made), Medium 2, Low 3. Ignored on stock engines.
 - **32-bit shadow atlas on every viewport on Android** (Buckshot lesson: the 16-bit atlas lost shadows on Adreno).
 - Android fps cap from the preset (60 / 30); desktop keeps the game's own frame-rate settings.
 

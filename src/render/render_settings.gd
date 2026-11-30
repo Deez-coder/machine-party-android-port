@@ -30,6 +30,9 @@
 ##         room 20 m under the arena, so it renders only while that screen is inside a drawn camera's view.
 ##      PC, Knife at the Office 4P: a and b did a third of all shadow draws (root 1,132 + intermission 1,390
 ##      of 9,326 per frame).
+##   8. dynamic resolution (min_render_scale below render_scale): the views players look at lower their 3D resolution
+##      while the GPU misses the frame budget and raise it again when there is room; FSR 1 upscaling below 1.
+##      Never applied to views that render data (Knife's fog-of-war mask). Medium: down to 0.75, Low: 0.5.
 ##   7. shadow refresh (needs our engine, engine/patches 0001-0002): a changed omni or spot shadow is redrawn at most every
 ##      n-th frame; a moving shadow trails by up to n-1 frames. Same frame in every split-screen view.
 ##
@@ -46,17 +49,18 @@ extends Node
 const ZERO_ENERGY := 0.01
 const PRESETS := {
 	"high": {"shadow_distance": 0.0, "omni_shadows": "cube", "shadow_softness": 2, "render_scale": 1.0, "fps_cap": 60,
-			"shadow_refresh": 1},
+			"shadow_refresh": 1, "min_render_scale": 1.0},
 	"medium": {"shadow_distance": 0.0, "omni_shadows": "paraboloid", "shadow_softness": 2, "render_scale": 1.0,
-			"fps_cap": 60, "shadow_refresh": 2},
+			"fps_cap": 60, "shadow_refresh": 2, "min_render_scale": 0.75},
 	"low": {"shadow_distance": 16.0, "omni_shadows": "paraboloid", "shadow_softness": 0, "render_scale": 0.85,
-			"fps_cap": 30, "shadow_refresh": 3},
+			"fps_cap": 30, "shadow_refresh": 3, "min_render_scale": 0.5},
 }
 # Our engine's shadow-update budget (engine/patches 0001-0002); stock engines don't have these settings.
 const PARABOLOID_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval"
 const CUBE_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_cube_update_interval"
 const SPOT_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_spot_update_interval"
 const IN_WORLD_SCREEN_ROOMS := [&"DeadLobby"]  # rooms holding a 3D view's screen; see 6c
+const NO_SCALE_HOLDERS := [&"FogOfWar"]  # views that render data (Knife's fog-of-war mask), not a picture: never scaled
 const NO_SHADOW_DISTANCE := ["knife_at_the_office"]  # node-path fragments of minigames where shadows are information
 
 var is_android := OS.get_name() == "Android"
@@ -67,6 +71,7 @@ var shadow_softness := 2
 var render_scale := 1.0
 var fps_cap := 0
 var shadow_refresh := 1
+var min_render_scale := 1.0          # below render_scale: dynamic resolution on (8)
 
 var _lights: Array[Light3D] = []     # lights that cast shadows as made
 var _parked := {}                    # instance id -> true while a zero-energy light's shadow is switched off
@@ -74,8 +79,9 @@ var _parked := {}                    # instance id -> true while a zero-energy l
 
 func _ready() -> void:
 	_read_settings()
-	print("[port] render: preset=%s shadow_distance=%.1f omni=%s softness=%d scale=%.2f fps_cap=%d shadow_refresh=%d%s" % [
-			preset, shadow_distance, omni_shadows, shadow_softness, render_scale, fps_cap, shadow_refresh,
+	_scale = render_scale
+	print("[port] render: preset=%s shadow_distance=%.1f omni=%s softness=%d scale=%.2f (min %.2f) fps_cap=%d shadow_refresh=%d%s" % [
+			preset, shadow_distance, omni_shadows, shadow_softness, render_scale, min_render_scale, fps_cap, shadow_refresh,
 			"" if ProjectSettings.has_setting(PARABOLOID_INTERVAL) else " (engine without the shadow budget: ignored)"])
 	set_shadow_refresh(shadow_refresh)
 	RenderingServer.positional_soft_shadow_filter_set_quality(shadow_softness)
@@ -111,6 +117,7 @@ func _read_settings() -> void:
 	render_scale = clampf(_num(g.call("render_scale"), p.render_scale), 0.5, 1.0)
 	fps_cap = int(_num(g.call("fps_cap"), p.fps_cap))
 	shadow_refresh = clampi(int(_num(g.call("shadow_refresh"), p.shadow_refresh)), 1, 4)
+	min_render_scale = clampf(_num(g.call("min_render_scale"), p.min_render_scale), 0.5, render_scale)
 
 
 static func _num(text: String, fallback: float) -> float:
@@ -118,9 +125,70 @@ static func _num(text: String, fallback: float) -> float:
 
 
 func _setup_viewport(vp: Viewport) -> void:
-	vp.scaling_3d_scale = render_scale
+	if _scalable(vp):
+		_apply_scale(vp, _scale)
+		RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), min_render_scale < render_scale)
 	if is_android:
 		vp.positional_shadow_atlas_16_bits = false
+
+
+## 8: dynamic resolution. Views players look at render their 3D at _scale x their size; FSR 1 upscales when below 1.
+var _scale := 1.0
+var _drs_gpu := 0.0
+var _drs_frames := 0
+var _drs_t := 0.0
+var _drs_calm := 0
+
+
+func _scalable(vp: Viewport) -> bool:
+	return vp == get_viewport() or not (vp.get_parent() and vp.get_parent().name in NO_SCALE_HOLDERS)
+
+
+func _apply_scale(vp: Viewport, s: float) -> void:
+	vp.scaling_3d_scale = s
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if s < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
+
+
+func _set_scale(s: float) -> void:
+	_scale = s
+	_apply_scale(get_viewport(), s)
+	for sv in _known_subviewports:
+		if is_instance_valid(sv) and _scalable(sv):
+			_apply_scale(sv, s)
+
+
+## Every half second: GPU time of all drawn views against the frame budget (90% of 1/fps cap). Over budget: lower the
+## scale in proportion; well under for 1.5 s: raise it by 5%. Between min_render_scale and render_scale.
+func _update_dynamic_resolution(delta: float) -> void:
+	if min_render_scale >= render_scale:
+		return
+	var g := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()) 			if not get_viewport().disable_3d else 0.0
+	for sv in _known_subviewports:
+		if is_instance_valid(sv) and sv.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			g += RenderingServer.viewport_get_measured_render_time_gpu(sv.get_viewport_rid())
+	_drs_gpu += g
+	_drs_frames += 1
+	_drs_t += delta
+	if _drs_t < 0.5:
+		return
+	var avg := _drs_gpu / _drs_frames
+	_drs_gpu = 0.0
+	_drs_frames = 0
+	_drs_t = 0.0
+	var budget := 0.9 * 1000.0 / (fps_cap if fps_cap > 0 else 60)
+	var s := _scale
+	if avg > budget:
+		_drs_calm = 0
+		s = maxf(min_render_scale, _scale * clampf(sqrt(budget / avg), 0.85, 0.97))  # pixels scale with s^2
+	elif avg < 0.7 * budget:
+		_drs_calm += 1
+		if _drs_calm >= 3:
+			_drs_calm = 0
+			s = minf(render_scale, _scale + 0.05)
+	else:
+		_drs_calm = 0
+	if absf(s - _scale) > 0.001:
+		_set_scale(s)
 
 
 func _on_node_added(node: Node) -> void:
@@ -165,6 +233,10 @@ var _n_distance_skipped := 0
 
 
 func stats() -> String:
+	return _stats() + " scale=%.2f" % _scale
+
+
+func _stats() -> String:
 	var idle := 0
 	for sv: SubViewport in _gated_views:
 		idle += int(sv.render_target_update_mode == SubViewport.UPDATE_DISABLED)
@@ -298,8 +370,9 @@ func _texture_viewport(tex: ViewportTexture) -> SubViewport:
 
 
 ## 4: shadows of lights at zero brightness. Checked every frame (a few dozen lights at most).
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_hidden_views()
+	_update_dynamic_resolution(delta)
 	for l in _lights:
 		var id := l.get_instance_id()
 		var dark := l.light_energy < ZERO_ENERGY or not l.is_visible_in_tree()

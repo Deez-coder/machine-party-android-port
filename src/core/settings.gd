@@ -14,12 +14,13 @@
 ##                  render_scale    = "" | 0.50 .. 1.00
 ##                  fps_cap         = "" | 30 | 60 | 0 (unlimited)
 ##                  shadow_refresh  = "" | 1 .. 4                    (moving shadows redrawn every n-th frame)
+##                  min_render_scale = "" | 0.50 .. render_scale     (dynamic resolution; = render_scale: off)
 ##   An empty value (or a missing key) means "as the preset says". Read once at start.
 extends Node
 
 const DEFAULTS := {
 	"graphics": {"preset": "auto", "shadow_distance": "", "omni_shadows": "", "shadow_softness": "",
-			"render_scale": "", "fps_cap": "", "shadow_refresh": ""},
+			"render_scale": "", "fps_cap": "", "shadow_refresh": "", "min_render_scale": ""},
 }
 
 var config_dir := "user://config"
