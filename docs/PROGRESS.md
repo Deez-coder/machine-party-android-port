@@ -13,7 +13,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 | 2b. Manual Android test build | Done (virtual controllers) | Runs on the Galaxy S24 Ultra (official templates, data embedded in a local-only test APK, Mobile renderer, ETC2 textures). Plays local mode; looks like the PC minus SSAO. Engine A/B done: 4.6.3 confirmed. GPU saturated: 4P shared ~35 fps, 4P split 12-15 fps. Open: real controllers on PC and phone. |
 | 3. Platform stubbing | Not started | |
 | 4. Input | Not started | |
-| 5. Rendering and performance | Started (user priority, 2026-11-27) | Cause found: shadows are ~75% of GPU time in 4P split screen. Shadow distance (12 m) or dual-paraboloid shadows each reach 60 fps on the S24 Ultra. Next: finish the sweep, visual checks, build `render_settings.gd`. See [PERFORMANCE.md](PERFORMANCE.md) 2b. |
+| 5. Rendering and performance | In progress | Heavy 4P split screen now 60 fps on the S24 Ultra (Medium, our engine; 15-16 fps as made). Done: presets, hidden-view skipping, own engine with shadow budget. Next: all minigames 1P/4P on the phone, mid/low-end estimates, shader warm-up. See [PERFORMANCE.md](PERFORMANCE.md) 2d-2g. |
 | 6. Launcher | Not started | |
 | 7. Verification | Not started | |
 
@@ -116,3 +116,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   Next: Android build of our engine, then measure everything on the phone.
 - Android template of our engine builds (`engine/build_android.bat`); test APKs ready on our engine and on stock
   4.6.3 with the same data. Not yet run on the phone (phone not connected).
+- Phone A/B (Knife and Chisel 4P, Medium): our engine runs on the phone and both scenes now hold 60 fps (as made
+  15-16 fps). Stock 4.6.3 with the PortRender fixes: Knife 60 fps, Chisel ~48 fps; ours: 60 / 60, Knife with 10%
+  less GPU load ([PERFORMANCE.md](PERFORMANCE.md) 2g). The phone was not connected at first (cable); worked after
+  reseating.

@@ -225,6 +225,25 @@ is not deterministic between runs). A moving shadow trails by one frame at refre
 so Medium uses 2. The phone (Mobile renderer, more shadow-bound) should gain more; to be measured with an Android
 build of our engine.
 
+### 2g. Phone: everything together, stock vs our engine (2026-11-30)
+
+**Setup:** S24 Ultra, Medium preset, all PortRender fixes (2e/2f) in both builds. Stock = official 4.6.3 template;
+ours = engine/patches build (shadow refresh 2, back-facing shadow skip). Same game data, order A B B A per scene,
+15 s warm-up (past Chisel's intro), 30 s measured, 60 fps cap (the test driver's). Battery 28.6 → 31.4 °C over the
+session (each cool-down wait hit its 4-minute limit; A B B A balances that).
+
+| Scene (4 players, split) | As made (2d) | Medium before today (2d) | Stock + fixes | **Ours + fixes** |
+| --- | --- | --- | --- | --- |
+| Knife at the Office: frame ms | 63.1 | 27.6 | 16.7 (60 fps cap) | **16.7** (60 fps cap) |
+| GPU ms / clock × busy | 62.5 / - | 26.9 / - | 21.2 / 917 | **19.8 / 821** (−10%) |
+| Chisel Gauntlet: frame ms | 68.8 | 40.0 | 20.95 (~48 fps) | **16.8** (60 fps) |
+| GPU ms / clock × busy | 72.8 / - | 41.9 / - | 30.3 / 986 | **25.3 / 964** |
+
+**Result:** both heavy 4-player split-screen scenes now run at 60 fps on the S24 Ultra on Medium with our engine
+(15-16 fps as made). Knife already reaches the cap with the stock engine; ours does it with 10% less GPU load
+(heat headroom). In Chisel the stock engine stays at ~48 fps; ours reaches 60. Phone screenshots not compared (PC
+checks in 2e/2f).
+
 ## 2c. Phone baseline per minigame
 
 Not started (Phase 5).
