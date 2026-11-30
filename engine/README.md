@@ -28,8 +28,8 @@ patches are project settings that our installer sets (`patches/versions.json`) o
 | 0011 | Neutral `port_*` names for the settings above. | - |
 
 Not taken yet (need the launcher, Phase 6): launcher entry activity and separate game process, app label and
-package, the views' 60 Hz preference (uses launcher classes), `disable_path_overrides=no` build flag (a build option,
-not a patch: needed so `--main-pack` works from the app folder).
+package, the views' 60 Hz preference (uses launcher classes). (`disable_path_overrides=no`, needed so `--main-pack`
+works from the app folder, is a build option, set by `build_android.bat`.)
 
 ## Build
 
