@@ -35,7 +35,7 @@ works from the app folder, is a build option, set by `build_android.bat`.)
 
 - Windows runtime for desktop tests: `engine\build_windows.bat` (Visual Studio 2026 C++ tools, SCons 4.10+ in
   `.cache\scons`; see the script). Output `engine/godot46/bin/godot.windows.template_release.x86_64.exe`.
-- Android template (arm64): `engineuild_android.bat [release]` (JDK 17 and Android SDK/NDK from `ANDROID_TOOLS`,
+- Android template (arm64): `engine\build_android.bat [release]` (JDK 17 and Android SDK/NDK from `ANDROID_TOOLS`,
   default the Buckshot port's workspace; `disable_path_overrides=no`; no Swappy yet). Output
   `engine/godot46/bin/android_debug.apk` (about 30 MB, package com.godot.game for tests). About 10 minutes for the
   native part with 6 jobs, then Gradle.
