@@ -19,6 +19,15 @@
 ##      lights) skips its shadow until it lights up again; its own shadow setting is restored exactly.
 ##   5. Android: 32-bit positional shadow atlas on every viewport (Buckshot lesson: the 16-bit atlas lost shadows on
 ##      Adreno, and the project setting alone did not take effect).
+##   6. always, every platform, no visible change: views nobody can see are not rendered. Each 3D view draws every
+##      shadow it needs again into its own shadow atlas, so a hidden view costs about as much as a visible one.
+##      a. The window's own 3D view while local split-screen views cover the whole window (1, 2 and 4 players; with
+##         3 players a quarter of the window is uncovered and the window's view keeps rendering). Only its 3D is
+##         skipped; its 2D (the split-screen pictures, HUD) is drawn as before.
+##      b. The intermission screen's view (1920x1080, set to update always) while the intermission scene is hidden,
+##         i.e. during minigames. It rendered the minigame's world and its shadows behind a hidden screen.
+##      PC, Knife at the Office 4P: these two views did a third of all shadow draws (root 1,132 + intermission 1,390
+##      of 9,326 per frame).
 ##
 ## Presets (defaults per platform; every value can be overridden in graphics.ini):
 ##   high:   PC look (cube shadows, unlimited shadow distance, soft shadows 2, full resolution). Desktop default.
@@ -90,6 +99,11 @@ func _setup_viewport(vp: Viewport) -> void:
 func _on_node_added(node: Node) -> void:
 	if node is SubViewport:
 		_setup_viewport(node as Viewport)
+		_track_hidden_view(node as SubViewport)
+		return
+	if node is TextureRect:
+		_split_rects.append(node)
+		node.tree_exiting.connect(func(): _split_rects.erase(node), CONNECT_ONE_SHOT)
 		return
 	var l := node as Light3D
 	if l == null or not l.shadow_enabled or _lights.has(l):
@@ -124,8 +138,12 @@ var _n_distance_skipped := 0
 
 
 func stats() -> String:
-	return "preset=%s shadow lights=%d paraboloid=%d distance=%d (kept: %d) parked=%d" % [preset, _lights.size(),
-			_n_paraboloid, _n_distance, _n_distance_skipped, _parked.size()]
+	var idle := 0
+	for sv: SubViewport in _intermission_views:
+		idle += int(sv.render_target_update_mode == SubViewport.UPDATE_DISABLED)
+	return "preset=%s shadow lights=%d paraboloid=%d distance=%d (kept: %d) parked=%d window_3d_skipped=%s intermission_views_idle=%d/%d" % [
+			preset, _lights.size(), _n_paraboloid, _n_distance, _n_distance_skipped, _parked.size(), _root_3d_skipped,
+			idle, _intermission_views.size()]
 
 
 ## A light leaving the tree gets its own shadow setting back (it may enter again, e.g. a pooled effect).
@@ -135,8 +153,83 @@ func _forget(l: Light3D) -> void:
 		l.shadow_enabled = true
 
 
+## 6: views nobody can see.
+var skip_hidden_views := true
+var _split_rects: Array[TextureRect] = []
+var _intermission_views := {}        # SubViewport -> [owner scene root, its own update mode]
+var _root_3d_skipped := false
+
+
+var _known_subviewports: Array[SubViewport] = []
+
+
+func _track_hidden_view(sv: SubViewport) -> void:
+	_known_subviewports.append(sv)
+	sv.tree_exiting.connect(func(): _known_subviewports.erase(sv), CONNECT_ONE_SHOT)
+	# The intermission screen: <IntermissionManager>/viewport_intermission screen/SubViewport.
+	var holder := sv.get_parent()
+	var owner_root := holder.get_parent() if holder else null
+	if holder and holder.name == &"viewport_intermission screen" and owner_root and \
+			"viewport_screen_enabled" in owner_root:
+		_intermission_views[sv] = [owner_root, sv.render_target_update_mode]
+		sv.tree_exiting.connect(func():  # leave it as the game made it
+			sv.render_target_update_mode = _intermission_views[sv][1]
+			_intermission_views.erase(sv), CONNECT_ONE_SHOT)
+
+
+func _update_hidden_views() -> void:
+	for sv: SubViewport in _intermission_views:
+		var entry: Array = _intermission_views[sv]
+		var shown: bool = not skip_hidden_views or (entry[0] as Node3D).is_visible_in_tree()
+		var mode: int = entry[1] if shown else SubViewport.UPDATE_DISABLED
+		if sv.render_target_update_mode != mode:
+			sv.render_target_update_mode = mode
+	var root := get_viewport()
+	var skip := skip_hidden_views and _split_views_cover(root.get_visible_rect())
+	if skip != _root_3d_skipped:
+		_root_3d_skipped = skip
+		root.disable_3d = skip
+
+
+## True when visible, opaque pictures of 3D sub-views cover the whole window (checked on a grid of points).
+func _split_views_cover(win: Rect2) -> bool:
+	var rects: Array[Rect2] = []
+	for r in _split_rects:
+		var tex := r.texture as ViewportTexture
+		if tex == null or not r.is_visible_in_tree() or r.get_global_transform_with_canvas().get_rotation() != 0.0:
+			continue
+		var vp := _texture_viewport(tex)
+		if vp == null or vp.transparent_bg or vp.disable_3d or r.self_modulate.a < 1.0 or r.modulate.a < 1.0:
+			continue
+		rects.append(r.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, r.size))
+	if rects.is_empty():
+		return false
+	const STEPS := 24
+	for iy in STEPS + 1:
+		for ix in STEPS + 1:
+			var p := win.position + win.size * Vector2(ix, iy) / STEPS
+			p = p.clamp(win.position + Vector2(0.5, 0.5), win.end - Vector2(0.5, 0.5))
+			var hit := false
+			for rc in rects:
+				if rc.grow(0.5).has_point(p):
+					hit = true
+					break
+			if not hit:
+				return false
+	return true
+
+
+## The SubViewport a ViewportTexture shows (textures made with get_texture() carry no viewport_path).
+func _texture_viewport(tex: ViewportTexture) -> SubViewport:
+	for sv in _known_subviewports:
+		if is_instance_valid(sv) and sv.get_texture() == tex:
+			return sv
+	return null
+
+
 ## 4: shadows of lights at zero brightness. Checked every frame (a few dozen lights at most).
 func _process(_delta: float) -> void:
+	_update_hidden_views()
 	for l in _lights:
 		var id := l.get_instance_id()
 		var dark := l.light_energy < ZERO_ENERGY or not l.is_visible_in_tree()

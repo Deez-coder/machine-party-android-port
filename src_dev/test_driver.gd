@@ -64,6 +64,10 @@ func _ready() -> void:
 			experiments[kv[0]] = kv[1] if kv.size() > 1 else "1"
 		get_tree().node_added.connect(_apply_experiment)
 		_apply_global_experiments()
+		if experiments.has("keepviews"):  # A/B for PortRender 6: render hidden views as the game does
+			var pr := get_node_or_null(^"/root/PortRender")
+			if pr:
+				pr.skip_hidden_views = false
 		print("[bench] experiments: %s" % experiments)
 	print("[bench] %s, %d players, warm-up %.0f s, %.0f s measured, engine %s" % [bench, players, warmup, seconds, Engine.get_version_info().string])
 
@@ -449,8 +453,39 @@ func _print_picker() -> void:
 			return
 
 
+## Per-viewport report: where the frame's draw calls go, split into the visible pass and the shadow passes.
+func _report_viewports() -> void:
+	var vps: Array = [get_viewport()]
+	vps.append_array(get_tree().root.find_children("*", "SubViewport", true, false))
+	for vp: Viewport in vps:
+		var r := vp.get_viewport_rid()
+		var info := func(type, what) -> int: return RenderingServer.viewport_get_render_info(r, type, what)
+		var cam := vp.get_camera_3d()
+		print("[bench]   viewport %s size=%s update=%s 3d_off=%s atlas=%d cam_mask=%s | visible draws=%d prims=%d | shadow draws=%d objects=%d prims=%d | gpu=%.2f ms" % [
+			vp.get_path() if vp != get_viewport() else NodePath("root"), vp.size if vp is SubViewport else vp.get_visible_rect().size,
+			vp.render_target_update_mode if vp is SubViewport else "-", vp.disable_3d, vp.positional_shadow_atlas_size,
+			cam.cull_mask if cam else "-",
+			info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
+			info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME),
+			info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
+			RenderingServer.viewport_get_measured_render_time_gpu(r)])
+	var lights := get_tree().root.find_children("*", "Light3D", true, false)
+	var shown := 0
+	for l: Light3D in lights:
+		if l.shadow_enabled and l.is_visible_in_tree() and l.light_energy > 0.01:
+			shown += 1
+			if args.has("vp-lights"):
+				print("[bench]     light %s %s range=%.1f layers=%d cull=%d casters=%d" % [l.get_path(), l.get_class(),
+					l.get("omni_range") if l is OmniLight3D else l.get("spot_range") if l is SpotLight3D else 0.0,
+					l.layers, l.light_cull_mask, l.shadow_caster_mask])
+	print("[bench]   shadowed lights visible and lit: %d of %d lights" % [shown, lights.size()])
+
+
 func _finish(status: String) -> void:
 	set_process(false)
+	_report_viewports()
 	if status.begins_with("timeout") and args.has("shot-dir"):
 		get_viewport().get_texture().get_image().save_png("%s/timeout_%s_%d.png" % [args["shot-dir"], bench, Time.get_ticks_msec()])
 	var v := Engine.get_version_info()

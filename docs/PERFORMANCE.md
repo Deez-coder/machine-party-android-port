@@ -159,6 +159,48 @@ The sweep was stopped early (session ended): Manufacture Gun and the soft-shadow
    quality preset; split-screen viewports get the cheaper settings; skip shadows of lights at zero brightness.
 4. Then the per-minigame phone baseline for all 16 minigames, 1 and 4 players, and mid/low-end phone estimates.
 
+### 2d. Presets on the phone (2026-11-27)
+
+**Setup:** S24 Ultra, Godot 4.6.3, test APK with PortRender, preset set per run through `config/graphics.ini`
+(`tools/phone_bench.py --variant`, written as the app user: a file the adb shell user creates there is unreadable for
+the app). 10 s warm-up, 30 s measured, order A B C C B A. The test driver caps every run at 60 fps (so the Low
+preset's 30 fps cap is not in these numbers; GPU time per frame is the comparison).
+
+| Scene (4 players) | High (as made) | Medium (Android default) | Low |
+| --- | --- | --- | --- |
+| Knife at the Office (split) | 63.1 ms | **27.6 ms** (−56%) | 23.6 ms (no shadow distance here: fog of war) |
+| Chisel Gauntlet (split) | 68.8 ms (1 run) | **40.0 ms** (1 run, −42%) | 32.3 ms |
+
+Stopped after these (user: don't measure level by level; find what the shadows cost and fix that).
+
+### 2e. Views nobody sees (2026-11-30)
+
+**Tool:** the test driver now prints, per viewport, the draw calls of the visible pass and of the shadow passes
+(`RenderingServer.viewport_get_render_info`). Godot 4.6 gives every viewport its own shadow atlas
+(`renderer_viewport.cpp`), so each 3D view redraws every shadow it needs.
+
+**Finding (PC, Medium preset, 4 players):**
+- Knife at the Office has 10 viewports: the window, 4 player views (480×270 each on PC), 4 fog-of-war cameras
+  (2048², each sees only its player's layer and one light: 0 shadow draws, cheap) and the **intermission screen**
+  (1920×1080, `UPDATE_ALWAYS`). The window itself rendered 3D under the 4 player pictures that cover it
+  (1,132 shadow draws) and the hidden intermission screen rendered the minigame world (1,390 shadow draws, 3 visible
+  draws). Together a third of the frame's shadow work, for nothing on screen.
+- Chisel Gauntlet: same two, plus a jumbotron view and the dead-players lobby view; those two are shown on in-world
+  screens and stay.
+
+**Fix:** PortRender 6 (CHANGELOG): skip the window's 3D while split-screen pictures cover it; stop the intermission
+view while the intermission scene is hidden.
+
+| PC, 2 runs each, A/B interleaved | GPU ms as made | GPU ms with the fix | draw calls |
+| --- | --- | --- | --- |
+| Knife at the Office 4P | 6.0 | **3.8** (−37%) | 9,750 → 7,020 |
+| Chisel Gauntlet 4P | 6.4 | **5.0** (−22%) | 9,740 → 7,200 |
+
+Screenshots during play: Chisel Gauntlet (deterministic) differs by 0.3-0.5 of 255 on average (TV noise and grain);
+Knife at the Office looks the same (frames differ only by random spawn positions). The intermission intro screen
+still shows (the view runs whenever the intermission is visible). 2 players: window 3D skipped; 3 players: kept (a
+quarter of the window is uncovered). Phone measurement: next.
+
 ## 2c. Phone baseline per minigame
 
 Not started (Phase 5).

@@ -49,6 +49,10 @@ docs/PERFORMANCE.md 2b.
 - **Shadow distance never applies in Knife at the Office**: its walls' shadows hide other players (fog of war); a
   cut-off let light through walls and showed what the game hides.
 - **Lights at zero brightness skip their shadow** until they light up again (every platform, no visible change).
+- **Views nobody can see are not rendered** (every platform, no visible change): the window's own 3D view while the
+  local split-screen pictures cover the whole window (1, 2, 4 players), and the intermission screen's view while the
+  intermission scene is hidden (it was set to update always and drew the minigame's world and shadows during play).
+  PC, 4 players: GPU time −37% in Knife at the Office, −22% in Chisel Gauntlet (docs/PERFORMANCE.md 2e).
 - **32-bit shadow atlas on every viewport on Android** (Buckshot lesson: the 16-bit atlas lost shadows on Adreno).
 - Android fps cap from the preset (60 / 30); desktop keeps the game's own frame-rate settings.
 

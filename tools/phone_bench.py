@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADB = os.environ.get("ADB", os.path.join(os.path.expanduser("~"), "Documents", "buckdroid roulette", ".cache", r"android\platform-tools\adb.exe"))
 PKG = "com.godot.game"
 KGSL = "/sys/class/kgsl/kgsl-3d0/"
+EXT = f"/storage/emulated/0/Android/data/{PKG}/files"
 OUT = os.path.join(ROOT, ".work", "phone")
 
 
@@ -52,9 +53,20 @@ def main():
     ap.add_argument("--extra", default="", help="extra driver flags, e.g. '--shots=5 --shot-dir=user:/'")
     ap.add_argument("--no-install", action="store_true", help="the APK is already installed")
     ap.add_argument("--base-temp", type=float, help="cool to this battery temperature before each run")
+    ap.add_argument("--variant", action="append", default=[],
+                    help="NAME=key:value,key:value - graphics.ini for one run variant (one APK, variants alternate)")
     a = ap.parse_args()
     apks = dict(x.split("=", 1) for x in a.apk)
     engines = list(apks)
+    # Variants: same APK, different graphics.ini (PortSettings reads <external files>/config/graphics.ini).
+    variants = {}
+    for v in a.variant:
+        vname, _, pairs = v.partition("=")
+        variants[vname] = "".join(f"{k} = {val}\n" for k, _, val in (p.partition(":") for p in pairs.split(",") if p))
+    if variants:
+        apk = apks[engines[0]]
+        apks = {v: apk for v in variants}
+        engines = list(variants)
     os.makedirs(os.path.join(OUT, "logs"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "shots"), exist_ok=True)
     csv_path = os.path.join(OUT, "bench.csv")
@@ -62,12 +74,15 @@ def main():
     base_temp = a.base_temp
     for scene in a.scenes:
         name, _, players = scene.partition(":")
-        order = engines + engines[::-1] if len(engines) == 2 else engines
+        order = engines + engines[::-1] if len(engines) == 2 or variants else engines
         for n, eng in enumerate(order):
-            if installed != eng:
+            if installed is None or (installed != eng and apks[installed] != apks[eng]):
                 print(f"installing {eng} ...", flush=True)
                 adb("install", "-r", apks[eng], timeout=900)
-                installed = eng
+            installed = eng
+            if variants:
+                # As the app user: a file the shell user creates there is not readable by the app.
+                run_as(f"mkdir -p {EXT}/config && printf \"{variants[eng]}\" > {EXT}/config/graphics.ini")
             adb("shell", "am", "force-stop", PKG)
             t = battery_temp()
             if base_temp is None:
@@ -128,8 +143,8 @@ def main():
                 new = not os.path.exists(csv_path)
                 with open(csv_path, "a", encoding="utf-8") as f:
                     if new:
-                        f.write(row[0] + ",battery_c_start,host_gpu_mhz,host_gpu_busy,host_gpu_load,host_samples\n")
-                    f.write(row[-1] + f",{t:.1f},{mhz:.0f},{busy:.1f},{load:.0f},{len(samples)}\n")
+                        f.write(row[0] + ",run,battery_c_start,host_gpu_mhz,host_gpu_busy,host_gpu_load,host_samples\n")
+                    f.write(row[-1] + f",{eng},{t:.1f},{mhz:.0f},{busy:.1f},{load:.0f},{len(samples)}\n")
             print(f"{name} {players}p {eng} #{n + 1}: {status}, battery {t:.1f} C (waited {waited} s), "
                   f"GPU {mhz:.0f} MHz x {busy:.0f}% = {load:.0f} ({len(samples)} samples), "
                   f"{row[-1] if row else 'no result'}", flush=True)

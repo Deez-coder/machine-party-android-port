@@ -97,3 +97,15 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   passing bug in my loop (fixed). Raw results kept locally in `.work/phone/`. Next steps in PERFORMANCE.md 2b.
 - User: skip real-controller testing for now (no pads at hand). Phase 2 closed with that item deferred; local
   co-op so far proven with 2-4 virtual controllers through the game's own per-device input path.
+
+### 2026-11-27 / 2026-11-30 (Phase 5)
+- Presets measured on the phone (Knife and Chisel 4P): Medium −56% / −42% GPU time vs as made. The runner sets the
+  preset per run (`--variant`, graphics.ini written as the app user). User: stop measuring level by level, find
+  the shadow cost instead.
+- Per-viewport draw report in the test driver. Found two views that render 3D and shadows nobody sees (the window
+  under the split-screen pictures, the hidden intermission screen): a third of the shadow work. PortRender now skips
+  them. PC: −37% / −22% GPU time, screenshots unchanged ([PERFORMANCE.md](PERFORMANCE.md) 2e). Phone check next.
+- User's PC temporarily runs with 8 GB RAM (from 2026-11-30); PC timings after that are not comparable with earlier
+  ones.
+- Studied the Buckshot port's shadow work for next steps: shadow-update budget and back-facing shadow skip (engine
+  patches, need our own engine build), shadow caster masks, shadows that change nothing on screen.
