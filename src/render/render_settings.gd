@@ -138,6 +138,10 @@ var _drs_gpu := 0.0
 var _drs_frames := 0
 var _drs_t := 0.0
 var _drs_calm := 0
+var _drs_dt := 0.0
+var _drs_slow := 0
+var _drs_ceiling := 1.0
+var _drs_ceiling_t := 0.0
 
 
 func _scalable(vp: Viewport) -> bool:
@@ -157,36 +161,53 @@ func _set_scale(s: float) -> void:
 			_apply_scale(sv, s)
 
 
-## Every half second: GPU time of all drawn views against the frame budget (90% of 1/fps cap). Over budget: lower the
-## scale in proportion; well under for 1.5 s: raise it by 5%. Between min_render_scale and render_scale.
+## Every half second, from real frame times (the GPU timings Godot reports overlap between frames and add up to more
+## than the frame, so they can't be compared with a budget; they only tell whether the GPU is the bottleneck):
+##   - frames slower than the target (fps cap) by >6% for 1 s, the GPU busy for most of the frame: lower the scale in
+##     proportion; the scale that failed becomes a ceiling for 20 s, so it doesn't bounce.
+##   - target met for 1.5 s: raise the scale by 5% (not above the ceiling while it lasts).
+## Between min_render_scale and render_scale. CPU-bound frames never lower it (resolution wouldn't help).
 func _update_dynamic_resolution(delta: float) -> void:
 	if min_render_scale >= render_scale:
 		return
 	var g := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()) 			if not get_viewport().disable_3d else 0.0
 	for sv in _known_subviewports:
 		if is_instance_valid(sv) and sv.render_target_update_mode != SubViewport.UPDATE_DISABLED:
-			g += RenderingServer.viewport_get_measured_render_time_gpu(sv.get_viewport_rid())
+			g += RenderingServer.viewport_get_measured_render_time_gpu(sv.get_viewport_rid())  # all views: GPU share
 	_drs_gpu += g
+	_drs_dt += delta
 	_drs_frames += 1
 	_drs_t += delta
+	_drs_ceiling_t -= delta
 	if _drs_t < 0.5:
 		return
-	var avg := _drs_gpu / _drs_frames
+	var frame_ms := 1000.0 * _drs_dt / _drs_frames
+	var gpu_ms := _drs_gpu / _drs_frames
 	_drs_gpu = 0.0
+	_drs_dt = 0.0
 	_drs_frames = 0
 	_drs_t = 0.0
-	var budget := 0.9 * 1000.0 / (fps_cap if fps_cap > 0 else 60)
+	var target := 1000.0 / (fps_cap if fps_cap > 0 else 60)
 	var s := _scale
-	if avg > budget:
+	if frame_ms > 1.06 * target and gpu_ms > 0.6 * frame_ms:
 		_drs_calm = 0
-		s = maxf(min_render_scale, _scale * clampf(sqrt(budget / avg), 0.85, 0.97))  # pixels scale with s^2
-	elif avg < 0.7 * budget:
+		_drs_slow += 1
+		if _drs_slow < 2:  # one slow half second (a hitch) is not enough
+			return
+		_drs_slow = 0
+		_drs_ceiling = _scale
+		_drs_ceiling_t = 20.0
+		s = maxf(min_render_scale, _scale * clampf(sqrt(target / frame_ms), 0.85, 0.97))  # pixels scale with s^2
+	elif frame_ms <= 1.02 * target:
+		_drs_slow = 0
 		_drs_calm += 1
-		if _drs_calm >= 3:
+		var ceiling := _drs_ceiling if _drs_ceiling_t > 0.0 else render_scale
+		if _drs_calm >= 3 and _scale + 0.05 < ceiling + 0.001:
 			_drs_calm = 0
 			s = minf(render_scale, _scale + 0.05)
 	else:
 		_drs_calm = 0
+		_drs_slow = 0
 	if absf(s - _scale) > 0.001:
 		_set_scale(s)
 

@@ -124,3 +124,6 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   Certified ~47 fps (2P ~57) ([PERFORMANCE.md](PERFORMANCE.md) 2c). Engine patch 0012: shadow budget for spot lights
   (no gain in Forklift on the phone). Forklift is per-pixel bound (½ scale → 60 fps). Phone heat-throttled after ~1.5 h
   of benchmarks; experiments paused. User: lower-end phones need more optimisation or graphics trade-offs (next).
+- Dynamic resolution (FSR 1) in PortRender: Forklift Certified 4P now 60 fps on the phone (Medium, min 0.75).
+  Driven by real frame times (Godot's GPU timings overlap between frames). Refinement noted: undo a resolution drop
+  that didn't help (Knife on a hot phone). Phone tests stopped for heat.

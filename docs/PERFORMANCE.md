@@ -284,6 +284,17 @@ the target list for the Low preset.
   8 headlights), each with soft-shadow filtering. Hard shadows / post / environment runs were invalid: the phone
   had reached 36.6 °C and the GPU throttled to 470-700 MHz. To redo after cooling.
 
+**Dynamic resolution on the phone (PortRender 8, Medium: down to 0.75, FSR 1):**
+- Forklift Certified 4P: ~47 → **60 fps** (scale settles at 0.75-0.86); 2P: 60 fps.
+- First version compared Godot's GPU timings with the frame budget; those timings overlap between frames (21 ms
+  reported at a real 16.7 ms), so every busy scene would have dropped to the minimum. Now driven by real frame
+  times (lower after 1 s of frames >6% slow while the GPU is the bottleneck; raise 5% after 1.5 s on target; a failed
+  scale is a ceiling for 20 s).
+- Knife at the Office 4P on a hot phone (35 °C, GPU throttled to ~810 MHz) also dropped to 0.75, correctly (it was
+  missing 60), but resolution barely helps there (17.3 ms at 0.75: shadow-geometry bound). Refinement to do: give the
+  resolution back when lowering it didn't speed frames up.
+- Tests stopped after ~2 h of benchmarks: the phone's heat now skews results.
+
 ## 3. Install time
 
 Not started (Phase 6).
