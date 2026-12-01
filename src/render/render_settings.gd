@@ -30,8 +30,10 @@
 ##         room 20 m under the arena, so it renders only while that screen is inside a drawn camera's view.
 ##      PC, Knife at the Office 4P: a and b did a third of all shadow draws (root 1,132 + intermission 1,390
 ##      of 9,326 per frame).
-##   8. dynamic resolution (min_render_scale below render_scale): the views players look at lower their 3D resolution
-##      while the GPU misses the frame budget and raise it again when there is room; FSR 1 upscaling below 1.
+##   8. adaptive quality (min_render_scale below render_scale): while frames miss the target and the GPU is the
+##      bottleneck, first moving shadows are redrawn less often (up to every 4th frame; shadow-bound scenes and a hot,
+##      throttled phone), then the views players look at lower their 3D resolution (FSR 1 upscaling below 1). Both
+##      come back in reverse order when there is room.
 ##      Never applied to views that render data (Knife's fog-of-war mask). Medium: down to 0.75, Low: 0.5.
 ##   9. mesh detail: LOD threshold (pixels of error allowed before a simpler LOD is drawn; Godot default 1) and a cap
 ##      for the per-object LOD bias (the game sets 128 on many objects, i.e. always full detail, also in shadow maps).
@@ -103,11 +105,17 @@ func _ready() -> void:
 ## 7: a moving omni light's shadow is redrawn every n-th frame (1 = every frame). Read by the engine every frame.
 func set_shadow_refresh(n: int) -> void:
 	shadow_refresh = clampi(n, 1, 4)
+	_apply_refresh()
+
+
+## The engine's interval: the preset's shadow refresh plus the adaptive extra (8), at most every 4th frame.
+func _apply_refresh() -> void:
+	var n := clampi(shadow_refresh + _extra_refresh, 1, 4)
 	if ProjectSettings.has_setting(PARABOLOID_INTERVAL):
-		ProjectSettings.set_setting(PARABOLOID_INTERVAL, shadow_refresh)
-		ProjectSettings.set_setting(CUBE_INTERVAL, shadow_refresh)
+		ProjectSettings.set_setting(PARABOLOID_INTERVAL, n)
+		ProjectSettings.set_setting(CUBE_INTERVAL, n)
 	if ProjectSettings.has_setting(SPOT_INTERVAL):
-		ProjectSettings.set_setting(SPOT_INTERVAL, shadow_refresh)
+		ProjectSettings.set_setting(SPOT_INTERVAL, n)
 
 
 func _read_settings() -> void:
@@ -149,6 +157,8 @@ var _drs_t := 0.0
 var _drs_calm := 0
 var _drs_dt := 0.0
 var _drs_slow := 0
+var _drs_hold_t := 0.0               # no shadow-refresh restore until this runs out
+var _extra_refresh := 0              # adaptive extra shadow refresh frames on top of the preset's
 var _drs_ceiling := 1.0
 var _drs_ceiling_t := 0.0
 
@@ -188,6 +198,7 @@ func _update_dynamic_resolution(delta: float) -> void:
 	_drs_frames += 1
 	_drs_t += delta
 	_drs_ceiling_t -= delta
+	_drs_hold_t -= delta
 	if _drs_t < 0.5:
 		return
 	var frame_ms := 1000.0 * _drs_dt / _drs_frames
@@ -204,6 +215,13 @@ func _update_dynamic_resolution(delta: float) -> void:
 		if _drs_slow < 2:  # one slow half second (a hitch) is not enough
 			return
 		_drs_slow = 0
+		_drs_hold_t = 20.0
+		# First redraw moving shadows less often (barely visible; the main cost in shadow-bound scenes, where
+		# resolution hardly helps), then lower the resolution.
+		if _extra_refresh < 4 - shadow_refresh and ProjectSettings.has_setting(PARABOLOID_INTERVAL):
+			_extra_refresh += 1
+			_apply_refresh()
+			return
 		_drs_ceiling = _scale
 		_drs_ceiling_t = 20.0
 		s = maxf(min_render_scale, _scale * clampf(sqrt(target / frame_ms), 0.85, 0.97))  # pixels scale with s^2
@@ -214,6 +232,11 @@ func _update_dynamic_resolution(delta: float) -> void:
 		if _drs_calm >= 3 and _scale + 0.05 < ceiling + 0.001:
 			_drs_calm = 0
 			s = minf(render_scale, _scale + 0.05)
+		elif _drs_calm >= 3 and _scale >= render_scale - 0.001 and _extra_refresh > 0 and _drs_hold_t <= 0.0:
+			# Resolution is back to full: give shadow refresh back, one step per 1.5 s, 20 s after the last slowdown.
+			_drs_calm = 0
+			_extra_refresh -= 1
+			_apply_refresh()
 	else:
 		_drs_calm = 0
 		_drs_slow = 0
@@ -265,7 +288,7 @@ var _n_distance_skipped := 0
 
 
 func stats() -> String:
-	return _stats() + " scale=%.2f" % _scale
+	return _stats() + " scale=%.2f refresh=%d" % [_scale, clampi(shadow_refresh + _extra_refresh, 1, 4)]
 
 
 func _stats() -> String:
