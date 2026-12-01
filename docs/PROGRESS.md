@@ -158,3 +158,11 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Adaptive quality now lowers shadow refresh before resolution: hot-phone endurance (Knife 4P Medium) ~55-57 fps
   instead of ~50-54, no 35 ms frames. **Phase 5 closed.** Left for later: a real weaker-phone test, preset
   auto-detect from the GPU (with the launcher), Knife at the Office on weak phones.
+
+### 2026-12-01 (Phase 4: input, started)
+- Research pass on further optimisations (research agent, at the user's request): saved as
+  [OPTIMIZATION_IDEAS.md](OPTIMIZATION_IDEAS.md) with our notes.
+- Phase 4 design written ([INPUT.md](INPUT.md)): touch as virtual Godot joypads from a Java view built on the touch
+  kit (as the Buckshot port's TouchPad), 1-player and shared-phone 2-player modes, only the buttons the current
+  screen uses, prompts' own symbols on the buttons (the game draws face buttons by position), haptics forwarded,
+  focus fix, Back pauses.
