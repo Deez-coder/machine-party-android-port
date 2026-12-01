@@ -127,3 +127,10 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Dynamic resolution (FSR 1) in PortRender: Forklift Certified 4P now 60 fps on the phone (Medium, min 0.75).
   Driven by real frame times (Godot's GPU timings overlap between frames). Refinement noted: undo a resolution drop
   that didn't help (Knife on a hot phone). Phone tests stopped for heat.
+
+### 2026-12-01 (Phase 5: Low preset for weaker phones)
+- User: build the Low preset; keep the PC look as much as possible with the greatest performance; save every step.
+- Plan: target ≤ ~500-600 GPU load (clock × busy) on the S24 Ultra at 60 fps in every scene, so a phone with ~1/3
+  of its GPU holds Low's 30 fps. Measure each lever on the phone in the worst scenes (Knife 4P, Forklift 4P): mesh
+  LOD threshold, hard shadows, shadow refresh 3, dynamic resolution to 0.5, shadow distance (never Knife); then pick
+  the best look-per-gain set.
