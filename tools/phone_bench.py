@@ -74,7 +74,7 @@ def main():
     base_temp = a.base_temp
     for scene in a.scenes:
         name, _, players = scene.partition(":")
-        order = engines + engines[::-1] if len(engines) == 2 or variants else engines
+        order = engines + engines[::-1] if len(engines) == 2 else engines
         for n, eng in enumerate(order):
             if installed is None or (installed != eng and apks[installed] != apks[eng]):
                 print(f"installing {eng} ...", flush=True)

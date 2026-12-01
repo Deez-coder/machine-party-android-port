@@ -128,6 +128,7 @@ func _process(delta: float) -> void:
 			play_t = t
 		_drive_play()
 		_maybe_screenshot()
+		_count_hitch(delta)
 		if t - play_t >= warmup:
 			_record(delta)
 			if frames.size() > 0 and t - play_t >= warmup + seconds:
@@ -490,8 +491,23 @@ func _report_viewports() -> void:
 	print("[bench]   shadowed lights visible and lit: %d of %d lights" % [shown, lights.size()])
 
 
+## Hitches from the minigame's start (warm-up included): frames over 50 ms, e.g. shaders compiled on first use.
+var hitches := 0
+var hitch_max := 0.0
+var hitch_first := []  # seconds after the minigame started, first few
+
+
+func _count_hitch(delta: float) -> void:
+	if delta > 0.05:
+		hitches += 1
+		hitch_max = maxf(hitch_max, delta * 1000.0)
+		if hitch_first.size() < 8:
+			hitch_first.append("%.1f" % (t - play_t))
+
+
 func _finish(status: String) -> void:
 	set_process(false)
+	print("[bench] hitches since minigame start: %d over 50 ms, worst %.0f ms, at s %s" % [hitches, hitch_max, hitch_first])
 	_report_viewports()
 	if status.begins_with("timeout") and args.has("shot-dir"):
 		get_viewport().get_texture().get_image().save_png("%s/timeout_%s_%d.png" % [args["shot-dir"], bench, Time.get_ticks_msec()])
