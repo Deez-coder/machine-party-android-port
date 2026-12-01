@@ -186,6 +186,8 @@ func _start() -> void:
 ##   noenv            environment: glow, fog and adjustments off
 ##   noparticles      GPU particles off
 ##   nolights         every light hidden (reference only)
+##   lod:T            mesh LOD threshold T pixels on the window and every SubViewport (Godot default 1)
+##   lodbias:B        GeometryInstance3D.lod_bias capped at B (the game sets 128 on many, forcing full detail)
 var experiments := {}
 
 
@@ -202,9 +204,14 @@ func _apply_viewport_experiments(vp: Viewport) -> void:
 		vp.scaling_3d_scale = float(experiments["scale"])
 	if experiments.has("atlas"):
 		vp.positional_shadow_atlas_size = int(experiments["atlas"])
+	if experiments.has("lod"):
+		vp.mesh_lod_threshold = float(experiments["lod"])
 
 
 func _apply_experiment(node: Node) -> void:
+	if node is GeometryInstance3D and experiments.has("lodbias"):
+		var gi := node as GeometryInstance3D
+		gi.lod_bias = minf(gi.lod_bias, float(experiments["lodbias"]))
 	if node is Light3D:
 		var l := node as Light3D
 		if experiments.has("nolights"):

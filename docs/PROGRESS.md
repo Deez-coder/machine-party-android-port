@@ -134,3 +134,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   of its GPU holds Low's 30 fps. Measure each lever on the phone in the worst scenes (Knife 4P, Forklift 4P): mesh
   LOD threshold, hard shadows, shadow refresh 3, dynamic resolution to 0.5, shadow distance (never Knife); then pick
   the best look-per-gain set.
+- LOD finding (PC): 146 of 167 imported models have LODs, but the game sets `lod_bias = 128` on many instances
+  (always full detail). Capping it at 1 (Godot's default) halves Forklift Certified's shadow triangles
+  (817k → 398k), no visible change in screenshots; LOD threshold 4 cuts Knife's by ~13%. Driver: `--exp=lod:T`,
+  `--exp=lodbias:B`. Next: measure on the phone.
