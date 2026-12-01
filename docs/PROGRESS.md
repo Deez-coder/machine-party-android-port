@@ -143,3 +143,6 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   levers. Indicative only: LOD threshold 4 ≈ −7% GPU load, hard shadows ≈ −10% (Knife) / −17% (Forklift), LOD-bias
   cap ≈ 0 on the phone (despite halving Forklift's shadow triangles on PC). Method fix: each lever right next to a
   baseline (B L B L), cool to within 1 °C of the start before every run.
+- Look check (PC, Chisel 4P, deterministic): hard shadows look very close to soft at the game's 960×540 (edges a bit
+  crisper and more jagged, same lighting); LOD threshold 4 + bias cap 1 look the same as Medium. Paired phone test
+  (`.work/phone/low_levers2.sh`) waits for the phone to cool from 39 °C to 32 °C, then runs.
