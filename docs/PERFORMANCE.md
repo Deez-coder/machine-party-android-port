@@ -262,6 +262,35 @@ Look (PC screenshots): LOD settings identical; hard shadows very close at 960×5
 distance 16 m (never Knife), 30 fps cap, and full resolution with dynamic resolution down to 0.5 (instead of a fixed
 0.85). Medium unchanged. Not yet measured on the phone as a whole.
 
+### 2i. Phase 5 close-out on the phone (2026-12-01)
+
+**Low preset, heavy minigames** (4P, our engine, one run each, every run within 1 °C of 30 °C; the test driver caps at
+60 fps, so Low's own 30 fps cap and its dynamic resolution, which aims at 30, are not active here):
+
+| Minigame | Medium (2c) | **Low** | ≤ ~600-670 = holds 30 fps on a phone with ~1/3 of this GPU |
+| --- | --- | --- | --- |
+| Forklift Certified | ~985 (48 fps) | **557** (60 fps) | yes |
+| Burn Recycle | 701 | **540** | yes |
+| Duck Hunt | 609 | **374** | yes |
+| Chisel Gauntlet | 700-960 | **692** | borderline (dynamic resolution helps here) |
+| Knife at the Office | 870 | **754** | no (~26 fps estimated; shadow-bound, no shadow distance: fog of war) |
+
+**Shader-compile stutter:** none during play. Chisel 4P with Godot's shader and pipeline caches cleared: 3 frames over
+50 ms, all in the first 0.2 s of the minigame (the scene switch), worst 145 ms; with warm caches the same 3 (worst
+100 ms). Nothing to fix.
+
+**Endurance (Knife 4P, Medium, 6 × 60 s back to back, phone charging over USB):**
+
+| Minute | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| battery °C | 32.4 | 34.3 | 35.9 | 36.9 | 38.0 | 38.8 |
+| GPU MHz | 891 | 834 | 788 | 791 | 660 | 667 |
+| frame ms (p95) | 16.7 (16.7) | 16.8 (16.7) | 16.8 (16.7) | 16.9 (18.1) | 20.0 (35.0) | 18.6 (20.4) |
+
+60 fps for four minutes, then the GPU throttles at ~38 °C and the shadow-bound scene drops to ~50-54 fps; lowering
+resolution barely helps there. Change: adaptive quality first redraws moving shadows less often (up to every 4th
+frame), then lowers resolution (PortRender 8).
+
 ## 2c. Phone baseline per minigame
 
 **2026-11-30, our engine, Medium, S24 Ultra.** Fast survey: one install, no cool-down waits (battery 31.6 → 34.8 °C
