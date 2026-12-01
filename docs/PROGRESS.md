@@ -13,7 +13,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 | 2b. Manual Android test build | Done (virtual controllers) | Runs on the Galaxy S24 Ultra (official templates, data embedded in a local-only test APK, Mobile renderer, ETC2 textures). Plays local mode; looks like the PC minus SSAO. Engine A/B done: 4.6.3 confirmed. GPU saturated: 4P shared ~35 fps, 4P split 12-15 fps. Open: real controllers on PC and phone. |
 | 3. Platform stubbing | Not started | |
 | 4. Input | Not started | |
-| 5. Rendering and performance | In progress | Heavy 4P split screen now 60 fps on the S24 Ultra (Medium, our engine; 15-16 fps as made). Done: presets, hidden-view skipping, own engine with shadow budget. Next: all minigames 1P/4P on the phone, mid/low-end estimates, shader warm-up. See [PERFORMANCE.md](PERFORMANCE.md) 2d-2g. |
+| 5. Rendering and performance | Done (2026-12-01) | S24 Ultra, Medium: every minigame 60 fps (15-16 fps as made in the worst scenes); Low brings the heavy minigames to weak-phone range except Knife at the Office (~26 fps estimated on a phone with 1/3 of the GPU). Hidden-view skipping, own engine with shadow budget, adaptive quality (shadow refresh, then resolution), LOD, presets. No shader stutter. Open: real weaker-phone test, preset auto-detect (Phase 6 launcher). See [PERFORMANCE.md](PERFORMANCE.md) 2c-2i. |
 | 6. Launcher | Not started | |
 | 7. Verification | Not started | |
 
@@ -155,3 +155,6 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   hitches at the minigame switch, same with caches cleared). Endurance Knife 4P Medium: 60 fps for 4 min, then at
   38-39 °C the GPU throttles (890 → 660 MHz) to ~50-54 fps; dynamic resolution barely helps (shadow-bound). Fix in
   progress: adaptive shadow refresh before resolution.
+- Adaptive quality now lowers shadow refresh before resolution: hot-phone endurance (Knife 4P Medium) ~55-57 fps
+  instead of ~50-54, no 35 ms frames. **Phase 5 closed.** Left for later: a real weaker-phone test, preset
+  auto-detect from the GPU (with the launcher), Knife at the Office on weak phones.

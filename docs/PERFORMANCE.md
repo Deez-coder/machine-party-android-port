@@ -289,7 +289,17 @@ distance 16 m (never Knife), 30 fps cap, and full resolution with dynamic resolu
 
 60 fps for four minutes, then the GPU throttles at ~38 °C and the shadow-bound scene drops to ~50-54 fps; lowering
 resolution barely helps there. Change: adaptive quality first redraws moving shadows less often (up to every 4th
-frame), then lowers resolution (PortRender 8).
+frame), then lowers resolution (PortRender 8). Re-run with that change, same start temperature:
+
+| Minute | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| battery °C | 32.5 | 34.2 | 35.9 | 37.3 | 38.1 | 38.9 |
+| frame ms (p95) | 16.7 (16.7) | 16.7 (16.7) | 16.9 (17.6) | 17.6 (20.8) | **18.0 (19.1)** | **17.5 (20.4)** |
+| adaptive state at the end | full | full | refresh 4, scale 0.96 | refresh 4, 0.80 | refresh 4, 0.75 | refresh 4, 0.82 |
+
+Hot, the scene now holds ~55-57 fps instead of ~50-54 and the 35 ms frames are gone; the throttled GPU (~660 MHz) is the
+limit. (Each test minute restarts the game, so adaptive quality starts from full every minute; in one session it
+keeps its state.)
 
 ## 2c. Phone baseline per minigame
 
