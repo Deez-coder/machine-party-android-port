@@ -146,3 +146,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Look check (PC, Chisel 4P, deterministic): hard shadows look very close to soft at the game's 960×540 (edges a bit
   crisper and more jagged, same lighting); LOD threshold 4 + bias cap 1 look the same as Medium. Paired phone test
   (`.work/phone/low_levers2.sh`) waits for the phone to cool from 39 °C to 32 °C, then runs.
+- Paired lever test on the phone: hard shadows −10% (Knife) / −18% frame time (Forklift), LOD −4 to −6%; the
+  every-3rd-frame lever was skipped (user had to go). Low preset set from these (PERFORMANCE.md 2h). Next session:
+  measure the whole Low preset on the phone on the 5 heavy minigames (Forklift, Knife, Burn Recycle, Chisel, Duck
+  Hunt), then estimate weaker phones; DRS refinement (undo drops that don't help); endurance/heat test.

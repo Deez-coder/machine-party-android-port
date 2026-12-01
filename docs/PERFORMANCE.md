@@ -244,6 +244,24 @@ session (each cool-down wait hit its 4-minute limit; A B B A balances that).
 (heat headroom). In Chisel the stock engine stays at ~48 fps; ours reaches 60. Phone screenshots not compared (PC
 checks in 2e/2f).
 
+### 2h. Low preset levers on the phone (2026-12-01)
+
+**Method:** after a first attempt was spoiled by heat (31 → 38 °C, later runs throttled), each lever ran right next
+to a baseline (A B B A per scene), and every run started within 1 °C of the session's start temperature (cool-downs
+up to 5 min). Medium without dynamic resolution as the base; S24 Ultra, our engine, 4 players.
+
+| Lever | Knife at the Office (60 fps cap): GPU load base → lever | Forklift Certified: frame ms base → lever |
+| --- | --- | --- |
+| LOD threshold 4 + LOD-bias cap 1 | 879 → 827 (−6%) | 20.9 → 21.2 (load 984 → 948, −4%) |
+| hard shadows (`shadow_softness = 0`) | 866 → 778 (−10%) | **20.9 → 17.2 (−18%)** |
+| shadows every 3rd frame | not run (user short on time; Medium's every-2nd-frame result applies) | |
+
+Look (PC screenshots): LOD settings identical; hard shadows very close at 960×540 (edges crisper).
+
+**Low preset now:** 2-pass omni shadows, hard shadows, shadows every 3rd frame, LOD threshold 4 + bias cap 1, shadow
+distance 16 m (never Knife), 30 fps cap, and full resolution with dynamic resolution down to 0.5 (instead of a fixed
+0.85). Medium unchanged. Not yet measured on the phone as a whole.
+
 ## 2c. Phone baseline per minigame
 
 **2026-11-30, our engine, Medium, S24 Ultra.** Fast survey: one install, no cool-down waits (battery 31.6 → 34.8 °C

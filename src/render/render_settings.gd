@@ -43,7 +43,8 @@
 ##           frame). Desktop default.
 ##   medium: dual-paraboloid omni shadows, moving shadows redrawn every 2nd frame, everything else as high. Android default (auto). Screenshots (PC, Mobile
 ##           renderer) look practically identical to cube; S24 Ultra, Knife 4P split: 59 -> 25.5 ms.
-##   low:    medium + shadows within 16 m of the camera, hard shadows, 3D scale 0.85, 30 fps, shadows every 3rd frame.
+##   low:    medium + shadows within 16 m of the camera, hard shadows, 30 fps, shadows every 3rd frame, simpler distant
+##           models (LOD threshold 4, LOD bias capped at 1), dynamic resolution down to 0.5 (full when the phone keeps up).
 ## Shadow distance is never applied in minigames whose shadows hide information (NO_SHADOW_DISTANCE): Knife at the
 ## Office is a dark fog-of-war level where walls' shadows hide other players; a cut-off let light through walls.
 extends Node
@@ -54,8 +55,8 @@ const PRESETS := {
 			"shadow_refresh": 1, "min_render_scale": 1.0, "lod_threshold": 1.0, "lod_bias_cap": 0.0},
 	"medium": {"shadow_distance": 0.0, "omni_shadows": "paraboloid", "shadow_softness": 2, "render_scale": 1.0,
 			"fps_cap": 60, "shadow_refresh": 2, "min_render_scale": 0.75, "lod_threshold": 1.0, "lod_bias_cap": 0.0},
-	"low": {"shadow_distance": 16.0, "omni_shadows": "paraboloid", "shadow_softness": 0, "render_scale": 0.85,
-			"fps_cap": 30, "shadow_refresh": 3, "min_render_scale": 0.5, "lod_threshold": 1.0, "lod_bias_cap": 0.0},
+	"low": {"shadow_distance": 16.0, "omni_shadows": "paraboloid", "shadow_softness": 0, "render_scale": 1.0,
+			"fps_cap": 30, "shadow_refresh": 3, "min_render_scale": 0.5, "lod_threshold": 4.0, "lod_bias_cap": 1.0},
 }
 # Our engine's shadow-update budget (engine/patches 0001-0002); stock engines don't have these settings.
 const PARABOLOID_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval"

@@ -55,6 +55,10 @@ docs/PERFORMANCE.md 2b.
   PC, 4 players: GPU time −37% in Knife at the Office, −22% in Chisel Gauntlet (docs/PERFORMANCE.md 2e). Also
   Chisel Gauntlet's dead-players lobby view (update always; its screen hangs in a room under the arena): rendered
   only while that screen is inside the view of a camera being drawn. Chisel 4P draw calls 9,946 → 5,923.
+- **Low preset reworked** (2026-12-01): hard shadows, simpler distant models (`lod_threshold = 4`, `lod_bias_cap = 1`:
+  the game forces full detail with `lod_bias = 128` on many objects), full resolution with dynamic resolution down to
+  0.5 instead of a fixed 0.85; keeps 2-pass shadows, every-3rd-frame shadow refresh, 16 m shadow distance (never in
+  Knife at the Office) and 30 fps. Phone: hard shadows −10 to −18%, LOD −4 to −6% (docs/PERFORMANCE.md 2h).
 - **Dynamic resolution** (`min_render_scale` in graphics.ini): the views players look at lower their 3D resolution
   while the GPU misses the frame budget (90% of 1/fps cap) and raise it again when there is room; FSR 1 upscaling
   below full resolution. High off (as made), Medium down to 0.75, Low down to 0.5. Never applied to views that
