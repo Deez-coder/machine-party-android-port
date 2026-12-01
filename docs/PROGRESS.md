@@ -166,3 +166,5 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   kit (as the Buckshot port's TouchPad), 1-player and shared-phone 2-player modes, only the buttons the current
   screen uses, prompts' own symbols on the buttons (the game draws face buttons by position), haptics forwarded,
   focus fix, Back pauses.
+- `src/input/port_input.gd` (autoload PortInput) written: screen context for the touch view, vibration forwarding,
+  Back → Start, Android focus fix. Not yet tested (next: PC run to check the context log, then the Java touch view).
