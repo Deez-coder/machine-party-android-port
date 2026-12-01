@@ -15,12 +15,14 @@
 ##                  fps_cap         = "" | 30 | 60 | 0 (unlimited)
 ##                  shadow_refresh  = "" | 1 .. 4                    (moving shadows redrawn every n-th frame)
 ##                  min_render_scale = "" | 0.50 .. render_scale     (dynamic resolution; = render_scale: off)
+##                  lod_threshold   = "" | 0 .. 16                   (mesh LOD threshold in pixels; Godot default 1)
+##                  lod_bias_cap    = "" | 0 | number                (cap for per-object LOD bias; 0 = as made)
 ##   An empty value (or a missing key) means "as the preset says". Read once at start.
 extends Node
 
 const DEFAULTS := {
 	"graphics": {"preset": "auto", "shadow_distance": "", "omni_shadows": "", "shadow_softness": "",
-			"render_scale": "", "fps_cap": "", "shadow_refresh": "", "min_render_scale": ""},
+			"render_scale": "", "fps_cap": "", "shadow_refresh": "", "min_render_scale": "", "lod_threshold": "", "lod_bias_cap": ""},
 }
 
 var config_dir := "user://config"

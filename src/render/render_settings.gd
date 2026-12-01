@@ -33,6 +33,8 @@
 ##   8. dynamic resolution (min_render_scale below render_scale): the views players look at lower their 3D resolution
 ##      while the GPU misses the frame budget and raise it again when there is room; FSR 1 upscaling below 1.
 ##      Never applied to views that render data (Knife's fog-of-war mask). Medium: down to 0.75, Low: 0.5.
+##   9. mesh detail: LOD threshold (pixels of error allowed before a simpler LOD is drawn; Godot default 1) and a cap
+##      for the per-object LOD bias (the game sets 128 on many objects, i.e. always full detail, also in shadow maps).
 ##   7. shadow refresh (needs our engine, engine/patches 0001-0002): a changed omni or spot shadow is redrawn at most every
 ##      n-th frame; a moving shadow trails by up to n-1 frames. Same frame in every split-screen view.
 ##
@@ -49,11 +51,11 @@ extends Node
 const ZERO_ENERGY := 0.01
 const PRESETS := {
 	"high": {"shadow_distance": 0.0, "omni_shadows": "cube", "shadow_softness": 2, "render_scale": 1.0, "fps_cap": 60,
-			"shadow_refresh": 1, "min_render_scale": 1.0},
+			"shadow_refresh": 1, "min_render_scale": 1.0, "lod_threshold": 1.0, "lod_bias_cap": 0.0},
 	"medium": {"shadow_distance": 0.0, "omni_shadows": "paraboloid", "shadow_softness": 2, "render_scale": 1.0,
-			"fps_cap": 60, "shadow_refresh": 2, "min_render_scale": 0.75},
+			"fps_cap": 60, "shadow_refresh": 2, "min_render_scale": 0.75, "lod_threshold": 1.0, "lod_bias_cap": 0.0},
 	"low": {"shadow_distance": 16.0, "omni_shadows": "paraboloid", "shadow_softness": 0, "render_scale": 0.85,
-			"fps_cap": 30, "shadow_refresh": 3, "min_render_scale": 0.5},
+			"fps_cap": 30, "shadow_refresh": 3, "min_render_scale": 0.5, "lod_threshold": 1.0, "lod_bias_cap": 0.0},
 }
 # Our engine's shadow-update budget (engine/patches 0001-0002); stock engines don't have these settings.
 const PARABOLOID_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval"
@@ -72,6 +74,8 @@ var render_scale := 1.0
 var fps_cap := 0
 var shadow_refresh := 1
 var min_render_scale := 1.0          # below render_scale: dynamic resolution on (8)
+var lod_threshold := 1.0             # 9: mesh LOD threshold in pixels (Godot default 1)
+var lod_bias_cap := 0.0              # 9: cap for GeometryInstance3D.lod_bias (0 = leave as made)
 
 var _lights: Array[Light3D] = []     # lights that cast shadows as made
 var _parked := {}                    # instance id -> true while a zero-energy light's shadow is switched off
@@ -80,8 +84,9 @@ var _parked := {}                    # instance id -> true while a zero-energy l
 func _ready() -> void:
 	_read_settings()
 	_scale = render_scale
-	print("[port] render: preset=%s shadow_distance=%.1f omni=%s softness=%d scale=%.2f (min %.2f) fps_cap=%d shadow_refresh=%d%s" % [
+	print("[port] render: preset=%s shadow_distance=%.1f omni=%s softness=%d scale=%.2f (min %.2f) fps_cap=%d shadow_refresh=%d lod=%.1f/%s%s" % [
 			preset, shadow_distance, omni_shadows, shadow_softness, render_scale, min_render_scale, fps_cap, shadow_refresh,
+			lod_threshold, "as made" if lod_bias_cap <= 0.0 else "cap %.1f" % lod_bias_cap,
 			"" if ProjectSettings.has_setting(PARABOLOID_INTERVAL) else " (engine without the shadow budget: ignored)"])
 	set_shadow_refresh(shadow_refresh)
 	RenderingServer.positional_soft_shadow_filter_set_quality(shadow_softness)
@@ -118,6 +123,8 @@ func _read_settings() -> void:
 	fps_cap = int(_num(g.call("fps_cap"), p.fps_cap))
 	shadow_refresh = clampi(int(_num(g.call("shadow_refresh"), p.shadow_refresh)), 1, 4)
 	min_render_scale = clampf(_num(g.call("min_render_scale"), p.min_render_scale), 0.5, render_scale)
+	lod_threshold = clampf(_num(g.call("lod_threshold"), p.lod_threshold), 0.0, 16.0)
+	lod_bias_cap = maxf(0.0, _num(g.call("lod_bias_cap"), p.lod_bias_cap))
 
 
 static func _num(text: String, fallback: float) -> float:
@@ -125,6 +132,7 @@ static func _num(text: String, fallback: float) -> float:
 
 
 func _setup_viewport(vp: Viewport) -> void:
+	vp.mesh_lod_threshold = lod_threshold
 	if _scalable(vp):
 		_apply_scale(vp, _scale)
 		RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), min_render_scale < render_scale)
@@ -217,6 +225,8 @@ func _on_node_added(node: Node) -> void:
 		_setup_viewport(node as Viewport)
 		_track_hidden_view(node as SubViewport)
 		return
+	if lod_bias_cap > 0.0 and node is GeometryInstance3D and (node as GeometryInstance3D).lod_bias > lod_bias_cap:
+		(node as GeometryInstance3D).lod_bias = lod_bias_cap
 	if node is TextureRect:
 		_split_rects.append(node)
 		node.tree_exiting.connect(func(): _split_rects.erase(node), CONNECT_ONE_SHOT)
