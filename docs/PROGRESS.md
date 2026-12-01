@@ -138,3 +138,8 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   (always full detail). Capping it at 1 (Godot's default) halves Forklift Certified's shadow triangles
   (817k → 398k), no visible change in screenshots; LOD threshold 4 cuts Knife's by ~13%. Driver: `--exp=lod:T`,
   `--exp=lodbias:B`. Next: measure on the phone.
+- Lever test on the phone (Knife 4P, Forklift 4P, Medium without dynamic resolution, one lever per run): spoiled by
+  heat (30.8 → 38 °C despite 90 s cool-downs; later runs throttled) and the phone disconnected before the last two
+  levers. Indicative only: LOD threshold 4 ≈ −7% GPU load, hard shadows ≈ −10% (Knife) / −17% (Forklift), LOD-bias
+  cap ≈ 0 on the phone (despite halving Forklift's shadow triangles on PC). Method fix: each lever right next to a
+  baseline (B L B L), cool to within 1 °C of the start before every run.
