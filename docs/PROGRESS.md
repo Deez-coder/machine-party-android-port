@@ -150,3 +150,8 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   every-3rd-frame lever was skipped (user had to go). Low preset set from these (PERFORMANCE.md 2h). Next session:
   measure the whole Low preset on the phone on the 5 heavy minigames (Forklift, Knife, Burn Recycle, Chisel, Duck
   Hunt), then estimate weaker phones; DRS refinement (undo drops that don't help); endurance/heat test.
+- Phase 5 close-out batch (phone): Low holds 60 fps on the 5 heavy minigames (GPU load Forklift 557, Burn Recycle 540,
+  Duck Hunt 374, Chisel 692, Knife 754; Medium was ~985/701/609/700-960/870). No shader-compile stutter (3 tiny
+  hitches at the minigame switch, same with caches cleared). Endurance Knife 4P Medium: 60 fps for 4 min, then at
+  38-39 °C the GPU throttles (890 → 660 MHz) to ~50-54 fps; dynamic resolution barely helps (shadow-bound). Fix in
+  progress: adaptive shadow refresh before resolution.
