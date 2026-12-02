@@ -1,0 +1,99 @@
+From 66b882d6f1637b07ebbb6d684b0eca3819550d75 Mon Sep 17 00:00:00 2001
+From: Deez-coder <Deez-coder@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 19:35:19 +0300
+Subject: [PATCH 15/15] Machine Party port: touch controllers over the game
+ (port.touch.TouchPad from the repository's android/java), vibrate permission
+
+---
+ platform/android/java/app/build.gradle        |  2 ++
+ .../java/app/src/main/AndroidManifest.xml     |  3 +++
+ .../main/java/com/godot/game/GodotApp.java    | 25 +++++++++++++++++++
+ 3 files changed, 30 insertions(+)
+
+diff --git a/platform/android/java/app/build.gradle b/platform/android/java/app/build.gradle
+index 839dbb7..e0da406 100644
+--- a/platform/android/java/app/build.gradle
++++ b/platform/android/java/app/build.gradle
+@@ -250,6 +250,8 @@ android {
+ 
+     sourceSets {
+         main.res.srcDirs += ['res']
++        // Machine Party port: the touch controllers over the game (repository android/java, package port.touch).
++        main.java.srcDirs += ['../../../../../../android/java']
+         debug.jniLibs.srcDirs = ['libs/debug', 'libs/debug/vulkan_validation_layers']
+         dev.jniLibs.srcDirs = ['libs/dev']
+         release.jniLibs.srcDirs = ['libs/release']
+diff --git a/platform/android/java/app/src/main/AndroidManifest.xml b/platform/android/java/app/src/main/AndroidManifest.xml
+index 4177451..04a97bb 100644
+--- a/platform/android/java/app/src/main/AndroidManifest.xml
++++ b/platform/android/java/app/src/main/AndroidManifest.xml
+@@ -15,6 +15,9 @@
+         android:glEsVersion="0x00030000"
+         android:required="true" />
+ 
++    <!-- Machine Party port: touch players feel the game's controller rumble on the phone (port.touch.TouchPad). -->
++    <uses-permission android:name="android.permission.VIBRATE" />
++
+     <application
+         android:label="@string/godot_project_name_string"
+         android:allowBackup="false"
+diff --git a/platform/android/java/app/src/main/java/com/godot/game/GodotApp.java b/platform/android/java/app/src/main/java/com/godot/game/GodotApp.java
+index 4bd7359..84d8167 100644
+--- a/platform/android/java/app/src/main/java/com/godot/game/GodotApp.java
++++ b/platform/android/java/app/src/main/java/com/godot/game/GodotApp.java
+@@ -35,6 +35,8 @@ import org.godotengine.godot.GodotActivity;
+ 
+ import android.os.Bundle;
+ import android.util.Log;
++import android.view.KeyEvent;
++import android.view.MotionEvent;
+ 
+ import androidx.activity.EdgeToEdge;
+ import androidx.core.splashscreen.SplashScreen;
+@@ -56,6 +58,9 @@ public class GodotApp extends GodotActivity {
+ 		}
+ 	}
+ 
++	// Machine Party port: the touch controllers over the game (port.touch.TouchPad), null when touch_players = 0.
++	private port.touch.TouchPad touchPad;
++
+ 	private final Runnable updateWindowAppearance = () -> {
+ 		Godot godot = getGodot();
+ 		if (godot != null) {
+@@ -70,6 +75,23 @@ public class GodotApp extends GodotActivity {
+ 		SplashScreen.installSplashScreen(this);
+ 		EdgeToEdge.enable(this);
+ 		super.onCreate(savedInstanceState);
++		touchPad = port.touch.TouchPad.attach(this);
++	}
++
++	@Override
++	public boolean dispatchKeyEvent(KeyEvent event) {
++		if (touchPad != null && port.touch.TouchPad.isController(event.getSource())) {
++			touchPad.controllerUsed();
++		}
++		return super.dispatchKeyEvent(event);
++	}
++
++	@Override
++	public boolean dispatchGenericMotionEvent(MotionEvent event) {
++		if (touchPad != null && port.touch.TouchPad.isController(event.getSource())) {
++			touchPad.controllerUsed();
++		}
++		return super.dispatchGenericMotionEvent(event);
+ 	}
+ 
+ 	@Override
+@@ -82,6 +104,9 @@ public class GodotApp extends GodotActivity {
+ 	public void onGodotMainLoopStarted() {
+ 		super.onGodotMainLoopStarted();
+ 		runOnUiThread(updateWindowAppearance);
++		if (touchPad != null && getGodot() != null) {
++			touchPad.connect(getGodot());
++		}
+ 	}
+ 
+ 	@Override
+-- 
+2.53.0.windows.2
+
