@@ -168,3 +168,14 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   focus fix, Back pauses.
 - `src/input/port_input.gd` (autoload PortInput) written: screen context for the touch view, vibration forwarding,
   Back → Start, Android focus fix. Not yet tested (next: PC run to check the context log, then the Java touch view).
+
+### 2026-12-02 (performance, PC only: phone in use elsewhere)
+- PortInput checked on PC: loads without script errors, logs the screen context (`main_menu.tscn -> move,south,east,start`,
+  `forklift_certified -> move,south,LT,RT,start`).
+- Per-view draw report showed every split-screen view redrawing every shadow. Engine patch 0014 shares one shadow
+  atlas between views whose cameras see the same shadow casters (exact by construction; on in every preset), and
+  0013 fixes a stock Godot issue that redrew lights stuck in too-small atlas slots every frame. PC, Knife 4P:
+  16.8 → 7.0 ms (High), 9.5 → 5.3 ms (Medium); Duck Hunt 4P −20%; others unchanged. Paused on/off pixel check:
+  identical in Knife, slightly sharper shadow edges in Duck Hunt. See [PERFORMANCE.md](PERFORMANCE.md) 2j.
+- Next: Android template with 0013/0014 and a phone run (Knife on Low was the one heavy scene above the weak-phone
+  target).

@@ -67,6 +67,12 @@ docs/PERFORMANCE.md 2b.
   and weaker phones will be in more scenes.
 - **Shadow refresh** (`shadow_refresh` in graphics.ini; needs our engine, engine/patches 0001-0002): a moving
   light's shadow (omni and, from engine patch 0012, spot) is redrawn every n-th frame. High 1 (as made), Medium 2, Low 3. Ignored on stock engines.
+- **Split-screen views share shadows** (engine/patches 0014, `port_share_atlas`, turned on by PortRender): views
+  whose cameras see the same shadow casters use one shadow atlas, so each shadow is drawn once a frame instead of
+  once per player view. Views with private casters (Chisel Gauntlet, Burn Recycle) keep their own. PC, Knife at the
+  Office 4P: 16.8 → 7.0 ms (High), 9.5 → 5.3 ms (Medium); no visible change (docs/PERFORMANCE.md 2j).
+- **Engine fix: no endless shadow redraws** (engine/patches 0013, every platform): a light wanting a bigger shadow
+  slot than was free was redrawn every frame although nothing changed (stock Godot behaviour).
 - **32-bit shadow atlas on every viewport on Android** (Buckshot lesson: the 16-bit atlas lost shadows on Adreno).
 - Android fps cap from the preset (60 / 30); desktop keeps the game's own frame-rate settings.
 

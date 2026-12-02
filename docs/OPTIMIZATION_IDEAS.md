@@ -6,7 +6,7 @@ Ranked by expected value for this port; "status" says what we already know.
 | # | Idea | How in this port | Look | Effort | Status / our notes |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Per-light shadow caster masks | PortRender: move small props to a layer the big fill lights leave out of `shadow_caster_mask` (the Buckshot port did this for room geometry) | minor | small-medium | Promising for Forklift / Knife; needs screenshot checks per scene |
-| 2 | Smaller atlas / equal subdivisions for split-screen views | PortRender: `positional_shadow_atlas_size` and quadrant subdivision per player view | minor | small | Atlas 2048 showed no gain in Knife (2b) on the phone; subdivision not tried |
+| 2 | Smaller atlas / equal subdivisions for split-screen views (superseded where views share one atlas, PERFORMANCE.md 2j) | PortRender: `positional_shadow_atlas_size` and quadrant subdivision per player view | minor | small | Atlas 2048 showed no gain in Knife (2b) on the phone; subdivision not tried |
 | 3 | Thermal headroom (Android ADPF Thermal API) | Launcher/Java side reads headroom, tells PortRender to step down early | minor | medium | Fits adaptive quality; endurance showed throttling at ~38 °C (2i) |
 | 4 | ADPF performance hint session | engine patch (render thread work durations) | none | medium | Frame pacing; unverified gain |
 | 5 | Shadow-only proxy meshes for heavy casters | PortRender adds low-poly `SHADOWS_ONLY` children | minor | medium | LOD-bias cap already halves Forklift's shadow triangles on PC, little gain on the phone (2h) |

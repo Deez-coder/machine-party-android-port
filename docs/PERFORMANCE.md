@@ -301,6 +301,40 @@ Hot, the scene now holds ~55-57 fps instead of ~50-54 and the 35 ms frames are g
 limit. (Each test minute restarts the game, so adaptive quality starts from full every minute; in one session it
 keeps its state.)
 
+### 2j. Split-screen shadows drawn once: engine patches 0013 and 0014 (PC, 2026-12-02)
+
+Found from the per-view draw report (test driver `--vp-lights`, `--vp-layers`): in 4-player split screen every
+player view drew every shadow again into its own shadow atlas (Knife at the Office: ~2,900 shadow draws per view,
+x4 per frame). Godot's omni and spot shadows don't depend on the camera, so views of the same world can share them.
+
+- **0014, shared shadow atlas** (`port_share_atlas`, on in every preset): views whose cameras see the same layers of
+  shadow-casting geometry use one atlas, so the first view draws a changed shadow and the others reuse it. Exact by
+  construction: shadows are drawn with the camera's layers, so views with private casters keep their own atlas
+  (Chisel Gauntlet: each player's own body and first-person hands; Burn Recycle: each player's own walls). Knife at
+  the Office and Duck Hunt share.
+- **0013, stock Godot issue found on the way**: a light that wants a bigger atlas slot than is free stays in its slot,
+  but Godot didn't record the version drawn there, so it was redrawn every frame although nothing changed; this also
+  bypassed our shadow-refresh budget. Knife: ~13 lights stuck like that.
+
+PC, 4 players, frame ms (draw calls), one run each; old = previous engine (0001-0012), fix = 0013, share = 0013+0014:
+
+| Minigame | High old | High share | Medium old | Medium fix | Medium share |
+| --- | --- | --- | --- | --- | --- |
+| Knife at the Office | 16.8 (11,798) | **7.0 (3,101)** | 9.5 (6,236) | 7.6 (3,519) | **5.3 (1,306)** |
+| Duck Hunt | 5.9 (2,278) | **4.6 (1,314)** | 4.6 (794) | 3.9 (727) | **3.9 (490)** |
+| Forklift Certified (1 view) | 3.5 | 3.5 | 3.3 (656) | 3.4 (431) | 3.1 (439) |
+| Chisel Gauntlet | 12.4 | 11.9 | 6.8 (2,700) | 6.9 (2,970) | 6.9 (2,960) |
+| Burn Recycle | 6.8 | 6.4 | 4.3 | - | 4.2 |
+
+Chisel and Burn: equal within noise over 3 runs each (Chisel draws +8% with 0013, frame time unchanged). A first
+version also gave lone views (Chisel's jumbotron) the shared rules and cost Chisel ~0.5 ms; now an atlas is shared
+only while two or more views use it.
+
+**Look:** paused-frame comparison with sharing on and off (`--sharecheck`): Knife 4P and 2P pixel-identical (one run 3
+of 518,400 pixels); Duck Hunt differs only along shadow edges (a shared shadow gets the slot size of the view that
+needs it largest, so a few shadows are slightly sharper than with per-view atlases). Not measured on the phone yet
+(phone in use by another project); Knife at the Office was the scene still above the weak-phone target on Low (754).
+
 ## 2c. Phone baseline per minigame
 
 **2026-11-30, our engine, Medium, S24 Ultra.** Fast survey: one install, no cool-down waits (battery 31.6 → 34.8 °C
