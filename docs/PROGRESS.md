@@ -186,5 +186,5 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   (snapshots via `debug_snapshot`). Next: the user tries it by hand (join, play, haptics); controller checks.
 - User tried it: feels good, but sharing one phone is awkward. Touch players are a launcher setting (2 / 1 / off,
   controls.ini `touch_players`); no in-game switch (user's choice). Default until the launcher: 1 on phones, 2 on
-  tablets. Note: the user had a cooler on the phone during some of today's tests (the 2026-12-02 phone A/B started at
-  ~25.5 °C instead of ~30); paired comparisons stay valid, absolute loads may be optimistic.
+  tablets. Note: a cooler may have been on the phone during the touch-control bench runs (functional checks only; their
+  frame numbers are not performance results). The shared-shadow A/B was measured without a cooler.
