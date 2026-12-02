@@ -13,7 +13,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 | 2b. Manual Android test build | Done (virtual controllers) | Runs on the Galaxy S24 Ultra (official templates, data embedded in a local-only test APK, Mobile renderer, ETC2 textures). Plays local mode; looks like the PC minus SSAO. Engine A/B done: 4.6.3 confirmed. GPU saturated: 4P shared ~35 fps, 4P split 12-15 fps. Open: real controllers on PC and phone. |
 | 3. Platform stubbing | Not started | |
 | 4. Input | Not started | |
-| 5. Rendering and performance | Done (2026-12-01) | S24 Ultra, Medium: every minigame 60 fps (15-16 fps as made in the worst scenes); Low brings the heavy minigames to weak-phone range except Knife at the Office (~26 fps estimated on a phone with 1/3 of the GPU). Hidden-view skipping, own engine with shadow budget, adaptive quality (shadow refresh, then resolution), LOD, presets. No shader stutter. Open: real weaker-phone test, preset auto-detect (Phase 6 launcher). See [PERFORMANCE.md](PERFORMANCE.md) 2c-2i. |
+| 5. Rendering and performance | Done (2026-12-01) | S24 Ultra, Medium: every minigame 60 fps (15-16 fps as made in the worst scenes); Low brings every heavy minigame to weak-phone range (Knife at the Office since the shared split-screen shadows, 2026-12-02). Hidden-view skipping, own engine with shadow budget, adaptive quality (shadow refresh, then resolution), LOD, presets. No shader stutter. Open: real weaker-phone test, preset auto-detect (Phase 6 launcher). See [PERFORMANCE.md](PERFORMANCE.md) 2c-2i. |
 | 6. Launcher | Not started | |
 | 7. Verification | Not started | |
 
@@ -177,5 +177,5 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   0013 fixes a stock Godot issue that redrew lights stuck in too-small atlas slots every frame. PC, Knife 4P:
   16.8 → 7.0 ms (High), 9.5 → 5.3 ms (Medium); Duck Hunt 4P −20%; others unchanged. Paused on/off pixel check:
   identical in Knife, slightly sharper shadow edges in Duck Hunt. See [PERFORMANCE.md](PERFORMANCE.md) 2j.
-- Next: Android template with 0013/0014 and a phone run (Knife on Low was the one heavy scene above the weak-phone
-  target).
+- Phone (test_ours8): Knife at the Office 4P GPU load −30% on Medium and Low; Low 754 → 525, now under the weak-phone
+  target, so every heavy minigame on Low is. Duck Hunt neutral on the phone. PC sweep of all minigames: nothing slower.

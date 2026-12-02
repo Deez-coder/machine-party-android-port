@@ -273,7 +273,7 @@ distance 16 m (never Knife), 30 fps cap, and full resolution with dynamic resolu
 | Burn Recycle | 701 | **540** | yes |
 | Duck Hunt | 609 | **374** | yes |
 | Chisel Gauntlet | 700-960 | **692** | borderline (dynamic resolution helps here) |
-| Knife at the Office | 870 | **754** | no (~26 fps estimated; shadow-bound, no shadow distance: fog of war) |
+| Knife at the Office | 870 | **754** → **525** with engine 0013/0014 (2j) | was no (~26 fps estimated); now yes |
 
 **Shader-compile stutter:** none during play. Chisel 4P with Godot's shader and pipeline caches cleared: 3 frames over
 50 ms, all in the first 0.2 s of the minigame (the scene switch), worst 145 ms; with warm caches the same 3 (worst
@@ -332,8 +332,24 @@ only while two or more views use it.
 
 **Look:** paused-frame comparison with sharing on and off (`--sharecheck`): Knife 4P and 2P pixel-identical (one run 3
 of 518,400 pixels); Duck Hunt differs only along shadow edges (a shared shadow gets the slot size of the view that
-needs it largest, so a few shadows are slightly sharper than with per-view atlases). Not measured on the phone yet
-(phone in use by another project); Knife at the Office was the scene still above the weak-phone target on Low (754).
+needs it largest, so a few shadows are slightly sharper than with per-view atlases).
+
+**All minigames, PC, Medium 4P, old → new (frame ms):** nothing slower beyond noise; Knife 7.8 → 4.8, Exploding
+Collar Race 6.7 → 5.5, Burn Recycle 5.4 → 4.7, Duck Hunt 4.6 → 4.2, Smoke Break 3.2 → 2.6, Manufacture Gun 3.4 → 3.2.
+Chisel and Shape Cutter: draw calls +18-20% from 0013, frame time unchanged (not explained yet).
+
+**Phone (S24 Ultra, 4P, A B B A, battery 25.5-29 °C, all runs at the 60 fps cap), GPU load MHz x busy:**
+
+| | old #1 | new #2 | new #3 | old #4 |
+| --- | --- | --- | --- | --- |
+| Knife, Medium | 900 | 613 | 663 | 920 |
+| Knife, **Low** | 738 | **524** | **527** | 754 |
+| Duck Hunt, Medium | 577 | 682 | 644 | 581 |
+| Duck Hunt, Low | 317 | 395 | 310 | 393 |
+
+Knife at the Office −30% on both presets (render CPU 5.5 → 3.5 ms); on Low it is now under the weak-phone target
+(~600), so every heavy minigame on Low is in that range (2i). Duck Hunt: neutral on the phone (busy 74-80% in every
+run; the load swings with the clock the governor picks, both directions).
 
 ## 2c. Phone baseline per minigame
 
