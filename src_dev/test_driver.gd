@@ -132,6 +132,9 @@ func _process(delta: float) -> void:
 			play_t = t
 		_drive_play()
 		_maybe_screenshot()
+		if args.has("sharecheck") and not _share_checked and t - play_t >= float(args["sharecheck"]):
+			_share_checked = true
+			_share_check()
 		_count_hitch(delta)
 		if t - play_t >= warmup:
 			_record(delta)
@@ -282,6 +285,46 @@ func _maybe_screenshot() -> void:
 			print("[bench] screenshot " + path)
 			if args.has("dump-rig"):
 				_dump_rig()
+
+
+## --sharecheck=T: at T s into the minigame, pauses the game and compares the frame with the shared shadow atlas
+## (PortRender 10) on, off, and on again (the last pair is the noise floor: anything still moving while paused).
+var _share_checked := false
+
+
+func _share_check() -> void:
+	var pr := get_node_or_null(^"/root/PortRender")
+	if not pr:
+		return
+	get_tree().paused = true
+	var grab := func(on: bool) -> Image:
+		pr.set_share_atlas(on)
+		for i in 20:
+			await RenderingServer.frame_post_draw
+		return get_viewport().get_texture().get_image()
+	var a: Image = await grab.call(true)
+	var b: Image = await grab.call(false)
+	var c: Image = await grab.call(true)
+	pr.set_share_atlas(true)
+	get_tree().paused = false
+	print("[bench] sharecheck on/off: %s | on/on (noise): %s" % [_image_diff(a, b), _image_diff(a, c)])
+	if args.has("shot-dir"):
+		a.save_png("%s/%s_%dp_sharecheck_on.png" % [args["shot-dir"], bench, players])
+		b.save_png("%s/%s_%dp_sharecheck_off.png" % [args["shot-dir"], bench, players])
+
+
+func _image_diff(a: Image, b: Image) -> String:
+	var n := 0
+	var worst := 0.0
+	for y in a.get_height():
+		for x in a.get_width():
+			var p := a.get_pixel(x, y)
+			var q := b.get_pixel(x, y)
+			var d := maxf(maxf(absf(p.r - q.r), absf(p.g - q.g)), absf(p.b - q.b))
+			if d > 2.0 / 255.0:
+				n += 1
+			worst = maxf(worst, d)
+	return "%d of %d pixels differ (>2/255), max %.0f/255" % [n, a.get_width() * a.get_height(), worst * 255.0]
 
 
 ## --dump-rig: prints the state of every skeleton, skinned mesh and AnimationTree/AnimationPlayer in the scene.
