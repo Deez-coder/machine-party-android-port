@@ -64,6 +64,10 @@ func _ready() -> void:
 			experiments[kv[0]] = kv[1] if kv.size() > 1 else "1"
 		get_tree().node_added.connect(_apply_experiment)
 		_apply_global_experiments()
+		if experiments.has("noshare"):  # A/B for PortRender 10: every view keeps its own shadow atlas
+			var pr2 := get_node_or_null(^"/root/PortRender")
+			if pr2:
+				pr2.set_share_atlas(false)
 		if experiments.has("keepviews"):  # A/B for PortRender 6: render hidden views as the game does
 			var pr := get_node_or_null(^"/root/PortRender")
 			if pr:
@@ -489,6 +493,21 @@ func _report_viewports() -> void:
 					l.get("omni_range") if l is OmniLight3D else l.get("spot_range") if l is SpotLight3D else 0.0,
 					l.layers, l.light_cull_mask, l.shadow_caster_mask])
 	print("[bench]   shadowed lights visible and lit: %d of %d lights" % [shown, lights.size()])
+	if args.has("vp-layers"):
+		_report_layers()
+
+
+## --vp-layers: visible shadow-casting geometry grouped by render layers (which casters only some views see).
+func _report_layers() -> void:
+	var groups := {}  # layers -> [count, sample path]
+	for g: GeometryInstance3D in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		if not g.is_visible_in_tree() or g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			continue
+		var e: Array = groups.get(g.layers, [0, String(g.get_path()).replace("/root/LocalGame/Minigame/", "")])
+		e[0] += 1
+		groups[g.layers] = e
+	for layers in groups:
+		print("[bench]     casters layers=%d (0x%x): %d, e.g. %s" % [layers, layers, groups[layers][0], groups[layers][1]])
 
 
 ## Hitches from the minigame's start (warm-up included): frames over 50 ms, e.g. shaders compiled on first use.

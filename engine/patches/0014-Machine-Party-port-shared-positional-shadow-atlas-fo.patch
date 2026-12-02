@@ -1,0 +1,248 @@
+From dc43e74dda60137ce2b056dbf4c7fe9be04d28e7 Mon Sep 17 00:00:00 2001
+From: Deez-coder <Deez-coder@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 17:56:07 +0300
+Subject: [PATCH 14/14] Machine Party port: shared positional shadow atlas for
+ views with the same shadow casters (port_share_atlas)
+
+---
+ .../renderer_rd/storage_rd/light_storage.h    | 12 +++
+ servers/rendering/renderer_scene_cull.cpp     | 98 +++++++++++++++++++
+ servers/rendering/renderer_scene_cull.h       | 20 ++++
+ servers/rendering/rendering_server.cpp        |  3 +
+ servers/rendering/storage/light_storage.h     |  2 +
+ 5 files changed, 135 insertions(+)
+
+diff --git a/servers/rendering/renderer_rd/storage_rd/light_storage.h b/servers/rendering/renderer_rd/storage_rd/light_storage.h
+index 6603ad7..6710490 100644
+--- a/servers/rendering/renderer_rd/storage_rd/light_storage.h
++++ b/servers/rendering/renderer_rd/storage_rd/light_storage.h
+@@ -1094,6 +1094,18 @@ public:
+ 	virtual void shadow_atlas_set_size(RID p_atlas, int p_size, bool p_16_bits = true) override;
+ 	virtual void shadow_atlas_set_quadrant_subdivision(RID p_atlas, int p_quadrant, int p_subdivision) override;
+ 	virtual bool shadow_atlas_update_light(RID p_atlas, RID p_light_instance, float p_coverage, uint64_t p_light_version) override;
++	virtual bool port_shadow_atlas_get_params(RID p_atlas, int &r_size, bool &r_16_bits, uint32_t *r_subdiv) override {
++		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
++		if (!atlas) {
++			return false;
++		}
++		r_size = atlas->size;
++		r_16_bits = atlas->use_16_bits;
++		for (int i = 0; i < 4; i++) {
++			r_subdiv[i] = atlas->quadrants[i].subdivision * atlas->quadrants[i].subdivision; // as the setter takes it
++		}
++		return true;
++	}
+ 	_FORCE_INLINE_ bool shadow_atlas_owns_light_instance(RID p_atlas, RID p_light_instance) {
+ 		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+ 		ERR_FAIL_NULL_V(atlas, false);
+diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
+index 6c1a35a..90329bd 100644
+--- a/servers/rendering/renderer_scene_cull.cpp
++++ b/servers/rendering/renderer_scene_cull.cpp
+@@ -2589,12 +2589,86 @@ bool RendererSceneCull::_light_instance_update_shadow(Instance *p_instance, cons
+ 	return animated_material_found;
+ }
+ 
++// Machine Party port: shared positional shadow atlases (see port_share_atlas). Exact by construction: views share only
++// when their cameras see the same layers of shadow-casting geometry (shadows are drawn with the camera's layers), the
++// atlases have the same settings, and the world is the same; shadows of omni and spot lights don't depend on the view.
++RID RendererSceneCull::_port_shared_shadow_atlas(Scenario *p_scenario, uint32_t p_visible_layers, RID p_atlas) {
++	uint64_t frame = Engine::get_singleton()->get_frames_drawn();
++	Pair<uint64_t, uint32_t> *cached = port_caster_layers.getptr(p_scenario->self);
++	if (!cached || cached->first != frame) {
++		uint32_t layers = 0;
++		for (SelfList<Instance> *E = p_scenario->instances.first(); E; E = E->next()) {
++			Instance *ins = E->self();
++			if (ins->visible && ((1 << ins->base_type) & RS::INSTANCE_GEOMETRY_MASK) && ins->base_data && static_cast<InstanceGeometryData *>(ins->base_data)->can_cast_shadows) {
++				layers |= ins->layer_mask;
++			}
++		}
++		port_caster_layers[p_scenario->self] = Pair<uint64_t, uint32_t>(frame, layers);
++		cached = port_caster_layers.getptr(p_scenario->self);
++	}
++	int size = 0;
++	bool use_16_bits = true;
++	uint32_t subdiv[4] = {};
++	if (!RSG::light_storage->port_shadow_atlas_get_params(p_atlas, size, use_16_bits, subdiv) || size == 0) {
++		return p_atlas;
++	}
++	uint32_t layers = p_visible_layers & cached->second;
++	for (uint32_t i = 0; i < port_shared_atlases.size(); i++) {
++		PortSharedAtlas &e = port_shared_atlases[i];
++		if (e.scenario == p_scenario->self && e.size == size && e.use_16_bits == use_16_bits && e.layers == layers && memcmp(e.subdiv, subdiv, sizeof(subdiv)) == 0) {
++			e.last_frame = frame;
++			return e.atlas;
++		}
++	}
++	// Free shared atlases no view has used for a while (their views changed layers, closed or left the world).
++	for (uint32_t i = 0; i < port_shared_atlases.size();) {
++		if (frame - port_shared_atlases[i].last_frame > 300) {
++			RSG::light_storage->shadow_atlas_free(port_shared_atlases[i].atlas);
++			port_shared_atlases.remove_at_unordered(i);
++		} else {
++			i++;
++		}
++	}
++	PortSharedAtlas e;
++	e.scenario = p_scenario->self;
++	e.size = size;
++	e.use_16_bits = use_16_bits;
++	memcpy(e.subdiv, subdiv, sizeof(subdiv));
++	e.layers = layers;
++	e.last_frame = frame;
++	e.atlas = RSG::light_storage->shadow_atlas_create();
++	RSG::light_storage->shadow_atlas_set_size(e.atlas, size, use_16_bits);
++	for (int i = 0; i < 4; i++) {
++		RSG::light_storage->shadow_atlas_set_quadrant_subdivision(e.atlas, i, subdiv[i]);
++	}
++	port_shared_atlases.push_back(e);
++	print_verbose(vformat("Shared shadow atlas %d: size %d, caster layers 0x%x (%d shared atlases).", e.atlas.get_id(), size, layers, port_shared_atlases.size()));
++	return e.atlas;
++}
++
++bool RendererSceneCull::_port_is_shared_atlas(RID p_atlas) const {
++	for (uint32_t i = 0; i < port_shared_atlases.size(); i++) {
++		if (port_shared_atlases[i].atlas == p_atlas) {
++			return true;
++		}
++	}
++	return false;
++}
++
+ void RendererSceneCull::render_camera(const Ref<RenderSceneBuffers> &p_render_buffers, RID p_camera, RID p_scenario, RID p_viewport, Size2 p_viewport_size, uint32_t p_jitter_phase_count, float p_screen_mesh_lod_threshold, RID p_shadow_atlas, Ref<XRInterface> &p_xr_interface, RenderInfo *r_render_info) {
+ #ifndef _3D_DISABLED
+ 
+ 	Camera *camera = camera_owner.get_or_null(p_camera);
+ 	ERR_FAIL_NULL(camera);
+ 
++	// Machine Party port: split-screen views share one shadow atlas when their cameras see the same shadow casters.
++	if (p_shadow_atlas.is_valid() && GLOBAL_GET_CACHED(bool, "rendering/lights_and_shadows/positional_shadow/port_share_atlas")) {
++		Scenario *port_scenario = scenario_owner.get_or_null(p_scenario);
++		if (port_scenario) {
++			p_shadow_atlas = _port_shared_shadow_atlas(port_scenario, camera->visible_layers, p_shadow_atlas);
++		}
++	}
++
+ 	Vector2 jitter;
+ 	float taa_frame_count = 0.0f;
+ 	if (p_jitter_phase_count > 0) {
+@@ -3389,6 +3463,7 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
+ 		}
+ 
+ 		// Positional Shadows
++		bool port_shared = p_shadow_atlas.is_valid() && _port_is_shared_atlas(p_shadow_atlas); // Machine Party port
+ 		for (uint32_t i = 0; i < (uint32_t)scene_cull_result.lights.size(); i++) {
+ 			Instance *ins = scene_cull_result.lights[i];
+ 
+@@ -3472,6 +3547,19 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
+ 				}
+ 			}
+ 
++			// Machine Party port: in a shared atlas, size the shadow for the view that needs it largest (this or the last
++			// frame), so views with different coverage don't move it between atlas slots every frame.
++			if (port_shared) {
++				uint64_t f = Engine::get_singleton()->get_frames_drawn();
++				if (light->port_cov_frame != f) {
++					light->port_cov_prev = light->port_cov_frame + 1 == f ? light->port_cov_cur : 0.0f;
++					light->port_cov_cur = 0.0f;
++					light->port_cov_frame = f;
++				}
++				light->port_cov_cur = MAX(light->port_cov_cur, coverage);
++				coverage = MAX(light->port_cov_cur, light->port_cov_prev);
++			}
++
+ 			// We can detect whether multiple cameras are hitting this light, whether or not the shadow is dirty,
+ 			// so that we can turn off tighter caster culling.
+ 			light->detect_light_intersects_multiple_cameras(Engine::get_singleton()->get_frames_drawn());
+@@ -3496,6 +3584,12 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
+ 				}
+ 			}
+ 
++			// Machine Party port: a shared shadow is drawn at most once a frame (animated casters mark it dirty again
++			// right after drawing; that is meant for the next frame, not for the next view).
++			if (port_shared && light->bd_last_shadow_frame == bd_frame) {
++				bd_deferred = true;
++			}
++
+ 			if (light->is_shadow_dirty() && !bd_deferred) {
+ 				// Dirty shadows have no need to be drawn if
+ 				// the light volume doesn't intersect the camera frustum.
+@@ -3516,6 +3610,10 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
+ 				if (allow_redraw) {
+ 					light->last_version++;
+ 					light->decrement_shadow_dirty();
++					// Machine Party port: a shared shadow is drawn once for every view, so never culled to one camera.
++					while (port_shared && light->is_shadow_dirty()) {
++						light->decrement_shadow_dirty();
++					}
+ 				}
+ 			}
+ 
+diff --git a/servers/rendering/renderer_scene_cull.h b/servers/rendering/renderer_scene_cull.h
+index b084a62..52f8b7c 100644
+--- a/servers/rendering/renderer_scene_cull.h
++++ b/servers/rendering/renderer_scene_cull.h
+@@ -696,6 +696,10 @@ public:
+ 		bool uses_projector = false;
+ 		bool uses_softshadow = false;
+ 		uint64_t bd_last_shadow_frame = 0; // Buckdroid: frame of the last shadow redraw (shadow-update budget)
++		// Machine Party port: largest screen coverage over the views sharing an atlas (this and the last frame).
++		uint64_t port_cov_frame = 0;
++		float port_cov_cur = 0.0f;
++		float port_cov_prev = 0.0f;
+ 
+ 		HashSet<Instance *> geometries;
+ 
+@@ -873,6 +877,22 @@ public:
+ 
+ 	mutable HashSet<Instance *> heightfield_particle_colliders_update_list;
+ 
++	// Machine Party port: shared positional shadow atlases (port_share_atlas). One per world, atlas settings and set of
++	// shadow-casting layers the camera sees; views with the same key draw each shadow once into it.
++	struct PortSharedAtlas {
++		RID scenario;
++		int size = 0;
++		bool use_16_bits = true;
++		uint32_t subdiv[4] = {};
++		uint32_t layers = 0;
++		RID atlas;
++		uint64_t last_frame = 0;
++	};
++	LocalVector<PortSharedAtlas> port_shared_atlases;
++	HashMap<RID, Pair<uint64_t, uint32_t>> port_caster_layers; // scenario -> (frame, layers of shadow casters)
++	RID _port_shared_shadow_atlas(Scenario *p_scenario, uint32_t p_visible_layers, RID p_atlas);
++	bool _port_is_shared_atlas(RID p_atlas) const;
++
+ 	PagedArrayPool<Instance *> instance_cull_page_pool;
+ 	PagedArrayPool<RenderGeometryInstance *> geometry_instance_cull_page_pool;
+ 	PagedArrayPool<RID> rid_cull_page_pool;
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index af2792b..aaf1c14 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -3714,6 +3714,9 @@ void RenderingServer::init() {
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval", PROPERTY_HINT_RANGE, "1,8,1"), 1);
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/lights_and_shadows/positional_shadow/port_cube_update_interval", PROPERTY_HINT_RANGE, "1,8,1"), 1);
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/lights_and_shadows/positional_shadow/port_spot_update_interval", PROPERTY_HINT_RANGE, "1,8,1"), 1);
++	// Machine Party port: views of one world whose cameras see the same shadow casters share one positional shadow
++	// atlas, so split-screen draws each shadow once a frame instead of once per view.
++	GLOBAL_DEF("rendering/lights_and_shadows/positional_shadow/port_share_atlas", false);
+ 	GLOBAL_DEF("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality.mobile", 0);
+ 	GLOBAL_DEF("rendering/lights_and_shadows/positional_shadow/atlas_16_bits", true);
+ 
+diff --git a/servers/rendering/storage/light_storage.h b/servers/rendering/storage/light_storage.h
+index 956e632..2e9c218 100644
+--- a/servers/rendering/storage/light_storage.h
++++ b/servers/rendering/storage/light_storage.h
+@@ -196,6 +196,8 @@ public:
+ 	virtual bool shadow_atlas_update_light(RID p_atlas, RID p_light_instance, float p_coverage, uint64_t p_light_version) = 0;
+ 
+ 	virtual void shadow_atlas_update(RID p_atlas) = 0;
++	// Machine Party port: an atlas's settings, to make a shared atlas like it (false: not supported).
++	virtual bool port_shadow_atlas_get_params(RID p_atlas, int &r_size, bool &r_16_bits, uint32_t *r_subdiv) { return false; }
+ 
+ 	virtual void directional_shadow_atlas_set_size(int p_size, bool p_16_bits = true) = 0;
+ 	virtual int get_directional_light_shadow_size(RID p_light_instance) = 0;
+-- 
+2.53.0.windows.2
+

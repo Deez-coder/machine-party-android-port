@@ -39,6 +39,9 @@
 ##      for the per-object LOD bias (the game sets 128 on many objects, i.e. always full detail, also in shadow maps).
 ##   7. shadow refresh (needs our engine, engine/patches 0001-0002): a changed omni or spot shadow is redrawn at most every
 ##      n-th frame; a moving shadow trails by up to n-1 frames. Same frame in every split-screen view.
+##  10. always, every platform with our engine, no visible change: split-screen views share one shadow atlas when
+##      their cameras see the same shadow casters (engine/patches 0014, port_share_atlas), so each shadow is drawn
+##      once a frame instead of once per view. Views with private casters (a player's own body or walls) keep their own.
 ##
 ## Presets (defaults per platform; every value can be overridden in graphics.ini):
 ##   high:   PC look (cube shadows, unlimited shadow distance, soft shadows 2, full resolution, shadows redrawn every
@@ -64,6 +67,7 @@ const PRESETS := {
 const PARABOLOID_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_paraboloid_update_interval"
 const CUBE_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_cube_update_interval"
 const SPOT_INTERVAL := "rendering/lights_and_shadows/positional_shadow/port_spot_update_interval"
+const SHARE_ATLAS := "rendering/lights_and_shadows/positional_shadow/port_share_atlas"  # 10, engine/patches 0014
 const IN_WORLD_SCREEN_ROOMS := [&"DeadLobby"]  # rooms holding a 3D view's screen; see 6c
 const NO_SCALE_HOLDERS := [&"FogOfWar"]  # views that render data (Knife's fog-of-war mask), not a picture: never scaled
 const NO_SHADOW_DISTANCE := ["knife_at_the_office"]  # node-path fragments of minigames where shadows are information
@@ -92,6 +96,7 @@ func _ready() -> void:
 			lod_threshold, "as made" if lod_bias_cap <= 0.0 else "cap %.1f" % lod_bias_cap,
 			"" if ProjectSettings.has_setting(PARABOLOID_INTERVAL) else " (engine without the shadow budget: ignored)"])
 	set_shadow_refresh(shadow_refresh)
+	set_share_atlas(true)
 	RenderingServer.positional_soft_shadow_filter_set_quality(shadow_softness)
 	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_softness)
 	if is_android:
@@ -106,6 +111,12 @@ func _ready() -> void:
 func set_shadow_refresh(n: int) -> void:
 	shadow_refresh = clampi(n, 1, 4)
 	_apply_refresh()
+
+
+## 10: split-screen views with the same shadow casters share one shadow atlas (no visible change).
+func set_share_atlas(on: bool) -> void:
+	if ProjectSettings.has_setting(SHARE_ATLAS):
+		ProjectSettings.set_setting(SHARE_ATLAS, on)
 
 
 ## The engine's interval: the preset's shadow refresh plus the adaptive extra (8), at most every 4th frame.
