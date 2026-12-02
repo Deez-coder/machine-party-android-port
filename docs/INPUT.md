@@ -31,9 +31,9 @@ LB, RB, a stick and a d-pad. The touch controls use the same symbols, so a promp
 2. **Two touch modes** (`touch_players` in controls.ini, chosen in the launcher and changeable in game):
    - `1`: one touch player, the kit's full layout (stick left, face buttons right, shoulders/triggers top, Start).
      Other players join with controllers.
-   - `2`: shared phone, two players: the screen is split down the middle, each half has a floating stick and its
-     own buttons, mirrored so both players hold the phone from their side. (Local co-op needs at least 2 players and
-     has no bots, so one phone alone means 2 touch players.)
+   - `2` (default): shared phone, two players: the screen is split down the middle, each half is one controller with
+     the same layout (a floating stick on its left part, its buttons on its right part, Start at its top). (Local
+     co-op needs at least 2 players and has no bots, so one phone alone means 2 touch players.)
    - `0`: touch off (controllers only).
 3. **Only the buttons the moment needs.** A Godot autoload (`PortInput`) tells the Java view which controls the
    current screen uses (per minigame from the table above; menus: move, south, east, Start). In 2-player mode that
@@ -48,11 +48,21 @@ LB, RB, a stick and a d-pad. The touch controls use the same symbols, so a promp
    resume notifications.
 7. **Android Back** pauses the game (Start on touch player 1) instead of quitting.
 
-## Files (planned)
+## Files
 
-- `src/input/port_input.gd` (autoload `PortInput`): screen context to the Java view, vibration forwarding, Back.
-- `src/compat/newer_engine.gd` / a platform fix: focus.
-- `android/java/.../TouchPad.java`, `TouchLayout.java`, `TouchRenderer.java`, `TouchLayoutEditorActivity.java`,
-  `Ini.java`: from the touch controls kit (GPL-3.0-or-later, SMO Android Port), adapted.
-- Engine patch: the game activity attaches the touch view (as the Buckshot port's 46-0010), Java sources added to
-  the template build.
+- `src/input/port_input.gd` (autoload `PortInput`): screen context to the Java view, vibration forwarding, Back,
+  focus fix.
+- `android/java/port/touch/TouchPad.java` (the view, two virtual joypads), `TouchRenderer.java` (the kit's look plus
+  the game's prompt symbols), `Ini.java` (from the touch controls kit, GPL-3.0-or-later, SMO Android Port).
+- Engine patch 0015: GodotApp attaches the view, announces the touch players' joypads and reports real controller
+  input to it; the template build compiles `android/java`; `VIBRATE` permission.
+- `controls.ini`: `touch = auto|on|off`, `touch_players = 0|1|2`, `touch_opacity`, `touch_scale`, `haptics = on|off`,
+  `debug_snapshot = on` (developer: the view draws itself to `<files>/touch_<controls>.png` on each change).
+
+## Status (2026-12-02)
+
+Phone, bench runs (no touches sent; the project never sends taps over adb): the view attaches, both touch players are
+announced, PortInput sends each screen's control set (main menu: move, south, east, Start; Duck Hunt adds LT, RT, LB,
+RB) and the view shows exactly those (snapshots checked). Not yet tried by hand: playing with touch, joining in the
+lobby, haptics, controllers hiding the controls with one touch player. Later: the layout editor from the kit,
+letting taps reach the game's menus.

@@ -76,6 +76,17 @@ docs/PERFORMANCE.md 2b.
 - **32-bit shadow atlas on every viewport on Android** (Buckshot lesson: the 16-bit atlas lost shadows on Adreno).
 - Android fps cap from the preset (60 / 30); desktop keeps the game's own frame-rate settings.
 
+### Input (Phase 4; `src/input/port_input.gd`, autoload `PortInput`; `android/java/port/touch`; engine patch 0015)
+- **Touch controllers** on Android: one or two players on the phone (`touch_players` in controls.ini, default 2: the
+  screen split down the middle), each a virtual Godot joypad (14, 15), so the game's own local co-op treats them as
+  controllers. Only the controls the current screen uses are shown (per minigame from the game's own input use);
+  face buttons carry the game's prompt symbol (diamond of four dots). *Why:* the game is controller-only; phones
+  have no controller by default.
+- **Haptics**: vibration the game starts on a touch player's controller is played on the phone (`haptics`).
+- **Android Back** presses Start (pause) for touch player 1 instead of quitting.
+- **Focus**: `GameManager.game_focused` follows Android's app focus / resume (the game ignores all input while it is
+  false and only set it from window focus events).
+
 ### Settings overrides (`patches/versions.json` `overrides.common`)
 - `application/config/use_custom_user_dir` + `custom_user_dir_name = MachinePartyAndroidPort`: our data never mixes
   with the PC game's saves.

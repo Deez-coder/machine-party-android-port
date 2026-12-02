@@ -179,3 +179,8 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   identical in Knife, slightly sharper shadow edges in Duck Hunt. See [PERFORMANCE.md](PERFORMANCE.md) 2j.
 - Phone (test_ours8): Knife at the Office 4P GPU load −30% on Medium and Low; Low 754 → 525, now under the weak-phone
   target, so every heavy minigame on Low is. Duck Hunt neutral on the phone. PC sweep of all minigames: nothing slower.
+
+### 2026-12-02 (Phase 4: touch controllers)
+- Touch view written (`android/java/port/touch`, from the touch controls kit) and built into the template (engine
+  patch 0015). Phone bench runs: attaches, announces touch players 1-2 as joypads 14-15, shows each screen's controls
+  (snapshots via `debug_snapshot`). Next: the user tries it by hand (join, play, haptics); controller checks.
