@@ -1,0 +1,44 @@
+# Launcher (Phase 6): Party Port
+
+The app players install. It contains no part of Machine Party: the player copies their own `Machine Party.pck` from
+their Steam folder to the phone and picks it here; the launcher checks it and converts it into the game data the
+phone runs, on the phone. The launcher APK is the only file this project publishes.
+
+- **Name:** Party Port. **Package:** `io.github.deezcoder.partyport` (chosen 2026-12-02; no game name, no official
+  look).
+- **Look:** the user's launcher UI kit (`KitActivity`, dark cards, blue accents, red Play).
+- **Structure** (as the Buckshot port): the launcher activity is the app's entry point; the engine (GodotApp) runs in
+  its own `:game` process, so leaving the game ends that process and the launcher stays.
+
+## Pages
+
+| Tab | Contents |
+| --- | --- |
+| Game | Status (not set up / setting up with progress / ready), **Play** (red; grey and disabled until set up, says why), "Your game file" card: how to copy `Machine Party.pck` from Steam (Manage > Browse local files > `Machine Party_Windows`), pick it; space needed. **"You need your own copy of Machine Party from Steam"** notice and the buy link. |
+| Graphics | Preset (Auto / High / Medium / Low, from PortRender), then the single settings PortSettings reads from `graphics.ini` (shadow distance, omni shadows, softness, render scale, dynamic resolution floor, fps cap, shadow refresh, mesh detail). |
+| Controls | **Touch controls: 2 players / 1 player / Off (controllers only)** (`touch_players`; default 1 on phones, 2 on tablets), show touch (auto / always), opacity, size, haptics. Controllers: how they work. |
+| About | What the app is, **not affiliated** disclaimer (Mike Klubnika, GDeavid, Oro Interactive, Valve), buy link (Steam app 4108000), license (GPL-3.0-or-later, covers only this project's code), export logs, reset settings. |
+
+## Setup (Converter.java, the on-device counterpart of tools/build_patched_pck.py)
+
+1. Read the picked file through Android's file picker (read only; the user's file is never changed).
+2. Identify it: PCK format 3, engine 4.5.2, md5 of `project.binary` (patches/versions.json); then check its size and
+   SHA-256 against the supported version. Anything else: "This version is not supported yet" with the supported list.
+3. Patch: our autoloads first in `project.binary` and the common + Android setting overrides; our script classes in
+   the global class list; the type swaps; the removed GDExtension files.
+4. Textures: every S3TC texture to ETC2, the three HDR skies (BPTC) to half-float RGBH, on worker threads through
+   `libpartyconvert.so` (native/partyconvert.cpp, from the Buckshot port's bdconvert plus BC6H).
+5. Add our scripts (`assets/payload/port/`, the repository's `src/`) under `res://port/`.
+6. Write `<external files>/game.pck` (format 3). The engine starts with `--main-pack` on it (assets/_cl_).
+7. After an app update the converted game gets the new scripts and overrides without the game file (a minute).
+
+Status in `<external files>/convert_status.json`; the Game page shows progress in place of Play.
+
+## Files
+
+- `android/java/port/launcher/`: `LauncherActivity`, `KitActivity` (kit), `Converter`, `NativeConvert`, `LogExport`.
+- `android/java/port/touch/`: the touch controllers (Phase 4) and the shared `Ini`.
+- `native/partyconvert.cpp`, `native/build_android.bat`: the texture converter library (built locally into
+  `android/jniLibs/`, not stored in git).
+- Engine patch 0016: launcher entry, `:game` process, app label, native library folder.
+- `tools/package_apk.py`: the app APK (template + payload + command line, signed).
