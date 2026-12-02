@@ -338,7 +338,8 @@ needs it largest, so a few shadows are slightly sharper than with per-view atlas
 Collar Race 6.7 → 5.5, Burn Recycle 5.4 → 4.7, Duck Hunt 4.6 → 4.2, Smoke Break 3.2 → 2.6, Manufacture Gun 3.4 → 3.2.
 Chisel and Shape Cutter: draw calls +18-20% from 0013, frame time unchanged (not explained yet).
 
-**Phone (S24 Ultra, 4P, A B B A, battery 25.5-29 °C, all runs at the 60 fps cap), GPU load MHz x busy:**
+**Phone (S24 Ultra, 4P, A B B A, battery 25.5-29 °C, all runs at the 60 fps cap; a cooler may have been on the phone,
+so absolute loads may be optimistic, the old/new pairs were measured alike), GPU load MHz x busy:**
 
 | | old #1 | new #2 | new #3 | old #4 |
 | --- | --- | --- | --- | --- |

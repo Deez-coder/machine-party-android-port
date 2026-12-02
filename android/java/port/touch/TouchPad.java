@@ -5,11 +5,11 @@
  * touch player exactly like a real controller (docs/INPUT.md). Touch player 1 is Godot joypad 14, touch player 2 is 15;
  * real controllers count up from 0.
  *
- * Modes (controls.ini touch_players):
- *   2 (default)  two players share the phone: the screen is split down the middle, each half is one controller with a
+ * Modes (controls.ini touch_players, chosen in the launcher; default 1 on phones, 2 on tablets):
+ *   2            two players share the device: the screen is split down the middle, each half is one controller with a
  *                floating stick (a finger landing on the left part of the half) and its buttons on the right part.
  *   1            one touch player, the whole screen; other players join with controllers.
- *   0            no touch controllers.
+ *   0            no touch controllers: every player uses a controller.
  * Only the controls the current screen uses are shown and pressable: PortInput (src/input/port_input.gd) calls
  * setControls() with the set for each minigame / menu. Face buttons show the game's own prompt symbol (a diamond of four
  * dots, the button's position filled), so a prompt on screen always matches a button.
@@ -183,7 +183,9 @@ public final class TouchPad extends View {
     void reload() {
         String t = ini.get("touch", "auto");
         touchMode = "off".equalsIgnoreCase(t) ? 2 : "on".equalsIgnoreCase(t) ? 1 : 0;
-        players = (int) clamp(num(ini.get("touch_players", "2"), 2), 0, 2);
+        /* Default: one touch player on a phone (sharing one is cramped), two on a tablet; the launcher sets it. */
+        String def = activity.getResources().getConfiguration().smallestScreenWidthDp >= 600 ? "2" : "1";
+        players = (int) clamp(num(ini.get("touch_players", def), Float.parseFloat(def)), 0, 2);
         if (touchMode == 2) players = 0;
         opacity = clamp(num(ini.get("touch_opacity", "0.45"), 0.45f), 0.1f, 1f);
         scale = clamp(num(ini.get("touch_scale", "1.0"), 1f), 0.6f, 1.6f);
@@ -226,7 +228,7 @@ public final class TouchPad extends View {
             width[p] = two ? W / 2 : W;
             float L = left[p], w = width[p], k = scale * H;
             float r = (two ? 0.062f : 0.068f) * k;                   /* face button radius */
-            float fx = L + w - 0.20f * k, fy = H - 0.30f * k, d = 1.55f * r;
+            float fx = L + w - 0.24f * k, fy = H - 0.30f * k, d = 1.55f * r;
             set(p, B_S, fx, fy + d, r); set(p, B_E, fx + d, fy, r); set(p, B_W, fx - d, fy, r); set(p, B_N, fx, fy - d, r);
             float tr = (two ? 0.052f : 0.058f) * k;                  /* triggers and bumpers */
             set(p, 4, L + 0.11f * k, 0.08f * k, tr);                 /* LT */

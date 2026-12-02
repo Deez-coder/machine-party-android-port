@@ -184,3 +184,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Touch view written (`android/java/port/touch`, from the touch controls kit) and built into the template (engine
   patch 0015). Phone bench runs: attaches, announces touch players 1-2 as joypads 14-15, shows each screen's controls
   (snapshots via `debug_snapshot`). Next: the user tries it by hand (join, play, haptics); controller checks.
+- User tried it: feels good, but sharing one phone is awkward. Touch players are a launcher setting (2 / 1 / off,
+  controls.ini `touch_players`); no in-game switch (user's choice). Default until the launcher: 1 on phones, 2 on
+  tablets. Note: the user had a cooler on the phone during some of today's tests (the 2026-12-02 phone A/B started at
+  ~25.5 °C instead of ~30); paired comparisons stay valid, absolute loads may be optimistic.

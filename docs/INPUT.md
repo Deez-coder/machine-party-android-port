@@ -28,10 +28,12 @@ LB, RB, a stick and a d-pad. The touch controls use the same symbols, so a promp
    touch rules, layout editor and `controls.ini`) presses buttons and moves axes on virtual joypads through
    `GodotLib.joyconnectionchanged / joybutton / joyaxis`, as the Buckshot port's TouchPad does. Device ids 14
    (touch player 1) and 15 (touch player 2); real controllers count up from 0.
-2. **Two touch modes** (`touch_players` in controls.ini, chosen in the launcher and changeable in game):
+2. **Touch modes** (`touch_players` in controls.ini, a launcher setting: "Touch controls: 2 players / 1 player /
+   Off (controllers only)"; until the launcher exists the default is 1 on phones and 2 on tablets, smallest width
+   600 dp; user feedback: sharing one phone is cramped, a tablet is fine):
    - `1`: one touch player, the kit's full layout (stick left, face buttons right, shoulders/triggers top, Start).
      Other players join with controllers.
-   - `2` (default): shared phone, two players: the screen is split down the middle, each half is one controller with
+   - `2`: shared device, two players: the screen is split down the middle, each half is one controller with
      the same layout (a floating stick on its left part, its buttons on its right part, Start at its top). (Local
      co-op needs at least 2 players and has no bots, so one phone alone means 2 touch players.)
    - `0`: touch off (controllers only).
@@ -63,6 +65,7 @@ LB, RB, a stick and a d-pad. The touch controls use the same symbols, so a promp
 
 Phone, bench runs (no touches sent; the project never sends taps over adb): the view attaches, both touch players are
 announced, PortInput sends each screen's control set (main menu: move, south, east, Start; Duck Hunt adds LT, RT, LB,
-RB) and the view shows exactly those (snapshots checked). Not yet tried by hand: playing with touch, joining in the
-lobby, haptics, controllers hiding the controls with one touch player. Later: the layout editor from the kit,
+RB) and the view shows exactly those (snapshots checked). User tried 2-player touch by hand: "feels pretty good"; sharing one
+phone is awkward (hence the 1-player default on phones). 1-player layout checked on the phone (snapshot). Not yet
+checked: haptics, controllers hiding the controls with one touch player. Later: the layout editor from the kit,
 letting taps reach the game's menus.
