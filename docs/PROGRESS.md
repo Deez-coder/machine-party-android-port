@@ -204,5 +204,8 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   `engine/build_android.bat` now builds with the app's package and version (0.1.0, code 1).
 - `tools/package_apk.py` (icon, payload, `_cl_`, privacy scrub, sign; `--dev` adds the test driver for benches),
   `tools/make_icon.py` (original icon: a gamepad with confetti), phone_bench reads each APK's package.
-- Not yet on the phone: first run = pick the .pck, compare the converted game.pck with build_patched_pck.py's output
-  (same files and md5s except texture data), play, refresh after an update.
+- PC check (`tools/check_converter.py`: Converter in a plain JVM with stand-ins for the Android classes): same 4246
+  files and bytes as build_patched_pck.py (project.binary only differs in the order of the added settings, from the
+  desktop org.json); refresh after an update replaces only the changed script; wrong files get clear messages.
+- Not yet on the phone: first run = install `.work/apk/partyport_test.apk`, pick the .pck, time the setup with the
+  real libpartyconvert, play, check the settings pages, refresh after an update.
