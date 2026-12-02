@@ -41,4 +41,9 @@ Status in `<external files>/convert_status.json`; the Game page shows progress i
 - `native/partyconvert.cpp`, `native/build_android.bat`: the texture converter library (built locally into
   `android/jniLibs/`, not stored in git).
 - Engine patch 0016: launcher entry, `:game` process, app label, native library folder.
-- `tools/package_apk.py`: the app APK (template + payload + command line, signed).
+- `tools/package_apk.py`: the app APK (template + icon + payload + command line, privacy scrub, signed; `--dev` adds
+  the test driver for phone benches, never published). `engine/build_android.bat` builds the template with the app's
+  package and version.
+- `tools/make_icon.py` -> `android/icon/`: the app icon (original art: a gamepad with confetti, the launcher's colours).
+- Benches: `tools/phone_bench.py` reads each APK's package and starts the game directly (GodotAppLauncher, exported
+  without a home-screen entry).

@@ -1,6 +1,6 @@
 """phone_bench - run the test driver's benchmark on a phone over adb. Original code, GPL-3.0-or-later.
-Developer tool only. Uses debuggable test APKs built by tools/make_test_apk.py (official templates, package
-com.godot.game); never touches the phone beyond installing, starting and stopping that app, writing its args file
+Developer tool only. Uses debuggable test APKs built by tools/make_test_apk.py (official templates: package
+com.godot.game; our engine's templates: io.github.deezcoder.partyport, read from each APK); never touches the phone beyond installing, starting and stopping that app, writing its args file
 and reading its results and log. No taps or key presses are sent.
 
     python tools/phone_bench.py --apk 4.5.2=.work/apk/test_4.5.2.apk --apk 4.6.3=.work/apk/test_4.6.3.apk
@@ -20,9 +20,21 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADB = os.environ.get("ADB", os.path.join(os.path.expanduser("~"), "Documents", "buckdroid roulette", ".cache", r"android\platform-tools\adb.exe"))
-PKG = "com.godot.game"
+PKG = "com.godot.game"   # set per APK by use_package()
 KGSL = "/sys/class/kgsl/kgsl-3d0/"
 EXT = f"/storage/emulated/0/Android/data/{PKG}/files"
+AAPT = os.environ.get("AAPT", os.path.join(os.path.expanduser("~"), "Documents", "buckdroid roulette", ".cache", r"android\sdk\build-tools\36.1.0\aapt.exe"))
+
+
+def use_package(apk: str) -> None:
+    """Reads the APK's package (our templates are io.github.deezcoder.partyport since the launcher, engine patch 0016)."""
+    global PKG, EXT
+    out = subprocess.run([AAPT, "dump", "badging", apk], capture_output=True, text=True, errors="replace").stdout
+    m = re.search(r"package: name='([^']+)'", out)
+    if not m:
+        raise SystemExit(f"cannot read the package of {apk} (aapt: {AAPT})")
+    PKG = m.group(1)
+    EXT = f"/storage/emulated/0/Android/data/{PKG}/files"
 OUT = os.path.join(ROOT, ".work", "phone")
 
 
@@ -76,6 +88,7 @@ def main():
         name, _, players = scene.partition(":")
         order = engines + engines[::-1] if len(engines) == 2 else engines
         for n, eng in enumerate(order):
+            use_package(apks[eng])
             if installed is None or (installed != eng and apks[installed] != apks[eng]):
                 print(f"installing {eng} ...", flush=True)
                 adb("install", "-r", apks[eng], timeout=900)
@@ -98,6 +111,8 @@ def main():
             # The launcher activity differs between template versions (4.6: GodotAppLauncher, 4.5: GodotApp).
             activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", "-c",
                            "android.intent.category.LAUNCHER", PKG).strip().splitlines()[-1]
+            if "port.launcher" in activity:   # our app: start the game directly, not the launcher
+                activity = f"{PKG}/com.godot.game.GodotAppLauncher"
             adb("shell", "am", "start", "-n", activity)
             t0 = time.time()
             status = "timeout"

@@ -7,7 +7,9 @@ rem official 4.6 templates are built without it and refuse to start).
 rem Needs JDK 17 and the Android SDK packages "platforms;android-36", "build-tools;36.1.0", "ndk;29.0.14206865".
 rem They are taken from ANDROID_TOOLS (default: the Buckshot port's workspace next to this one) - set it to another
 rem folder holding jdk17\ and android\sdk\ if needed. SCons 4.10+ from .cache\scons (see build_windows.bat).
-rem Test builds keep the template's package (com.godot.game); the app's own name and package come with the launcher.
+rem The template carries the app's own package (io.github.deezcoder.partyport) and the launcher (patch 0016);
+rem tools/package_apk.py makes the app from it. Build native\build_android.bat first (libpartyconvert.so).
+rem The app's version (shown in the launcher): change both for every release (the code must always go up).
 rem Without Swappy frame pacing for now (it needs a separate download; frame pacing is off in our settings anyway).
 rem Usage: build_android.bat [release]   (default: debug template). Jobs default to 6 (8 GB of RAM).
 if not defined ANDROID_TOOLS set "ANDROID_TOOLS=%~dp0..\..\buckdroid roulette\.cache"
@@ -22,4 +24,4 @@ set "TARGET=template_debug"
 if /i "%1"=="release" set "TARGET=template_release"
 python -m SCons platform=android target=%TARGET% arch=arm64 disable_path_overrides=no swappy=no -j6 || exit /b 1
 cd platform\android\java
-call .\gradlew.bat generateGodotTemplates || exit /b 1
+call .\gradlew.bat generateGodotTemplates -Pexport_package_name=io.github.deezcoder.partyport -Pexport_version_name=0.1.0 -Pexport_version_code=1 || exit /b 1

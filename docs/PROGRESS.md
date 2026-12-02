@@ -14,7 +14,7 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 | 3. Platform stubbing | Not started | |
 | 4. Input | Not started | |
 | 5. Rendering and performance | Done (2026-12-01) | S24 Ultra, Medium: every minigame 60 fps (15-16 fps as made in the worst scenes); Low brings every heavy minigame to weak-phone range (Knife at the Office since the shared split-screen shadows, 2026-12-02). Hidden-view skipping, own engine with shadow budget, adaptive quality (shadow refresh, then resolution), LOD, presets. No shader stutter. Open: real weaker-phone test, preset auto-detect (Phase 6 launcher). See [PERFORMANCE.md](PERFORMANCE.md) 2c-2i. |
-| 6. Launcher | Not started | |
+| 6. Launcher | In progress (2026-12-02) | Party Port (`io.github.deezcoder.partyport`): launcher pages, on-device setup (Converter + libpartyconvert), engine patch 0016, `tools/package_apk.py`, app icon. Built, not yet tried on the phone (phone lent out). See [LAUNCHER.md](LAUNCHER.md). Then: real network play (LAN / direct, never Steam). |
 | 7. Verification | Not started | |
 
 ## Decisions
@@ -188,3 +188,21 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   controls.ini `touch_players`); no in-game switch (user's choice). Default until the launcher: 1 on phones, 2 on
   tablets. Note: a cooler may have been on the phone during the touch-control bench runs (functional checks only; their
   frame numbers are not performance results). The shared-shadow A/B was measured without a cooler.
+
+### 2026-12-02 (Phase 6: launcher, phone lent out)
+- User's order: launcher first, then real network multiplayer (LAN / direct IP between phones; never Steam or the
+  official services). App name chosen: **Party Port**, package `io.github.deezcoder.partyport`.
+- Native texture converter `native/partyconvert.cpp` (from the Buckshot port's bdconvert, plus BC5 and BC6H -> RGBH):
+  BC5/BC6H output identical to Godot's, S3TC equal quality (tools/check_partyconvert.py).
+- Launcher written (`android/java/port/launcher`): `LauncherActivity` (Game / Graphics / Controls / About; touch
+  players 2 / 1 / off; the graphics preset plus single overrides that PortSettings reads), `Converter` (the on-device
+  `build_patched_pck.py --android`: identify, size + SHA-256, autoloads, overrides, class list, type swaps, removed
+  files, every desktop texture converted on worker threads, one-pass format-3 writer; refresh after app updates
+  without the game file), `NativeConvert`, `KitActivity`, `LogExport`.
+- Engine patch 0016: launcher is the entry, GodotApp in its own `:game` process, label "Party Port", native library
+  folder `android/jniLibs`; GodotAppLauncher stays exported (no home-screen entry) so phone_bench can start the game.
+  `engine/build_android.bat` now builds with the app's package and version (0.1.0, code 1).
+- `tools/package_apk.py` (icon, payload, `_cl_`, privacy scrub, sign; `--dev` adds the test driver for benches),
+  `tools/make_icon.py` (original icon: a gamepad with confetti), phone_bench reads each APK's package.
+- Not yet on the phone: first run = pick the .pck, compare the converted game.pck with build_patched_pck.py's output
+  (same files and md5s except texture data), play, refresh after an update.

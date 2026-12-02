@@ -1,7 +1,7 @@
 From eb23c8361d1e4d72fb5abb15702710c9daeb74b8 Mon Sep 17 00:00:00 2001
 From: buckdroid <buckdroid@localhost>
 Date: Wed, 25 Nov 2026 15:44:07 +0300
-Subject: [PATCH 03/15] Buckdroid: skip omni shadow lookups on surfaces facing
+Subject: [PATCH 03/16] Buckdroid: skip omni shadow lookups on surfaces facing
  away from the light (result unused)
 
 ---

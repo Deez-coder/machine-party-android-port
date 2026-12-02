@@ -110,6 +110,19 @@ docs/PERFORMANCE.md 2b.
 - Landscape (`display/window/handheld/orientation = 4`, sensor landscape), Back doesn't quit
   (`quit_on_go_back = false`), file logging on.
 
+### Launcher (Phase 6; `android/java/port/launcher`, engine patch 0016, docs/LAUNCHER.md)
+- **Party Port app** (`io.github.deezcoder.partyport`): the launcher is the app's entry point and the game runs in its
+  own `:game` process. *Why:* players need a way to set up their own copy and change settings outside the game.
+- **On-device setup** (`Converter.java`, `native/partyconvert.cpp`): the player picks their own `Machine Party.pck`;
+  it is identified, checked (size and SHA-256), patched exactly as `tools/build_patched_pck.py --android` does and its
+  textures are converted for phones (S3TC/BC5 -> ETC2, BC6H skies -> half float). The picked file is only read.
+  After an app update the converted game gets the new scripts without the game file. *Why:* the app must not contain
+  any part of the game.
+- **Settings pages** write the same `graphics.ini` / `controls.ini` the game side reads: graphics preset plus single
+  overrides, touch players 2 / 1 / off (user's choice: a launcher setting, no in-game switch), touch look, vibration.
+- **Required texts**: "you need your own copy from Steam", the not-affiliated notice, a Steam store link, the license
+  scope. The app never connects to Steam or the game's online services.
+
 ### Developer tools (not part of the app)
 - `tools/gdpck.py` (PCK format 3), `tools/build_patched_pck.py`, `tools/pc_bench.py`, `src_dev/test_driver.gd`
   (benchmark mode, rig dump, screenshots), `tools/audit_repo.py`, `tools/compare_shots.gd`,

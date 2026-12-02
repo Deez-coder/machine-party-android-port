@@ -1,7 +1,7 @@
 From 4f7194d2b9bb6f80d6b9a90c14551fb131263f02 Mon Sep 17 00:00:00 2001
 From: Deez-coder <Deez-coder@users.noreply.github.com>
 Date: Mon, 30 Nov 2026 19:39:10 +0300
-Subject: [PATCH 12/15] Machine Party port: shadow-update budget for spot
+Subject: [PATCH 12/16] Machine Party port: shadow-update budget for spot
  lights (port_spot_update_interval)
 
 ---
