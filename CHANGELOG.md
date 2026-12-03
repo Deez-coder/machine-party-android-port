@@ -141,6 +141,9 @@ docs/PERFORMANCE.md 2b.
   16 kHz IMA ADPCM through the host, a line saying who is talking. `audio/driver/enable_input = true`
   (`patches/versions.json`); patch 0018 adds RECORD_AUDIO and records with Android's voice-communication preset (echo
   cancelling, noise suppression). The mic starts off and nothing is stored. *Why:* the user's request.
+- **Microphone choice** (`src/net/voice.gd`, `android/java/port/net/MicRoute.java`; multiplayer.ini `mic`): "MIC: ..." in
+  the chat box cycles through the microphones (PC: the engine's input devices; Android: phone, wired/USB or Bluetooth
+  headset through AudioManager's communication device). *Why:* the user's request.
 - Launcher Multiplayer card: name, local network, chat, voice, talk mode, voice volume.
 
 ### Developer tools (not part of the app)

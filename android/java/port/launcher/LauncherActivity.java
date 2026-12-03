@@ -217,7 +217,8 @@ public class LauncherActivity extends KitActivity {
         m.addView(toggle(mp, "chat", "Text chat", "on", "off", "on",
                 "A CHAT button in the lobby and during online games."));
         m.addView(toggle(mp, "voice", "Voice chat", "on", "off", "on",
-                "A mic button next to CHAT. The mic starts off; Android asks for the microphone the first time."));
+                "A mic button next to CHAT. The mic starts off; Android asks for the microphone the first time. Pick the "
+                + "microphone (phone, wired, USB or Bluetooth headset) with MIC: in the chat box."));
         m.addView(choice(mp, "voice_mode", "Talk", new String[]{"toggle", "hold"},
                 new String[]{"Tap to switch", "Hold to talk"}, "toggle",
                 "Tap to switch: while the mic is on you are only sent when you speak. Hold to talk: sent while you hold the button."));

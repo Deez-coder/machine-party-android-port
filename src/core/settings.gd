@@ -22,12 +22,13 @@
 ##                   lan        = on | off                       (look for and announce games on the local network)
 ##                   chat       = on | off                       (in-game chat, src/net/chat.gd)
 ##                   voice      = on | off      voice_mode = toggle | hold      voice_volume = 0 .. 2 (src/net/voice.gd)
+##                   mic        = "" (the system's pick) or a microphone chosen in the chat box (saved by voice.gd)
 extends Node
 
 const DEFAULTS := {
 	"graphics": {"preset": "auto", "shadow_distance": "", "omni_shadows": "", "shadow_softness": "",
 			"render_scale": "", "fps_cap": "", "shadow_refresh": "", "min_render_scale": "", "lod_threshold": "", "lod_bias_cap": ""},
-	"multiplayer": {"nickname": "", "lan": "on", "chat": "on", "voice": "on", "voice_mode": "toggle", "voice_volume": "1.0"},
+	"multiplayer": {"nickname": "", "lan": "on", "chat": "on", "voice": "on", "voice_mode": "toggle", "voice_volume": "1.0", "mic": ""},
 }
 
 var config_dir := "user://config"
@@ -56,6 +57,30 @@ func get_value(file: String, key: String) -> String:
 
 func set_value(file: String, key: String, value: String) -> void:
 	_values[file][key] = value
+
+
+## Sets a value and writes it to its .ini file, keeping the file's other lines (the launcher's Ini class does the same).
+func save_value(file: String, key: String, value: String) -> void:
+	set_value(file, key, value)
+	var path := config_dir.path_join(file + ".ini")
+	var lines: PackedStringArray = []
+	if FileAccess.file_exists(path):
+		lines = FileAccess.get_file_as_string(path).split("\n")
+	while not lines.is_empty() and lines[lines.size() - 1].strip_edges() == "":
+		lines.remove_at(lines.size() - 1)
+	var done := false
+	for i in lines.size():
+		var t := lines[i].strip_edges()
+		var is_key := t.contains("=") and not t.begins_with(";") and not t.begins_with("#")
+		if is_key and t.get_slice("=", 0).strip_edges().to_lower() == key:
+			lines[i] = "%s = %s" % [key, value]
+			done = true
+	if not done:
+		lines.append("%s = %s" % [key, value])
+	DirAccess.make_dir_recursive_absolute(config_dir)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string("\n".join(lines) + "\n")
 
 
 func _load(file: String) -> void:

@@ -7,6 +7,8 @@
 ##           --net-timeout=240.
 ##           --net-chat: send a chat line every 8 s while in a lobby and count the lines from the others.
 ##           --net-shot: save a picture of the window with every report (user://net_shot_<role>_<t>.png).
+##           --net-mic-on: switch the real microphone on as soon as a lobby is joined.
+##           --net-mic-cycle: open the chat box and press its MIC: picker every 6 s (logs each choice).
 ##           --net-voice: the voice chat sends a test tone (mic on from the start) and logs frames received.
 ## The host opens a lobby through the main menu's own lobby scene, writes the room code to --net-out, waits until
 ## --net-players are in, skips the intro and presses Start. Every copy presses Ready on briefing screens and, while a
@@ -31,6 +33,7 @@ var _start_t := -1.0
 var _chat_t := 0.0
 var _chat_sent := 0
 var _chat_heard := 0
+var _mic_t := 0.0
 
 
 func _ready() -> void:
@@ -55,6 +58,8 @@ func _ready() -> void:
 			if sender != net.my_peer():
 				_chat_heard += 1)
 	var voice := get_node_or_null(^"/root/PortVoice")
+	if args.has("net-mic-on") and voice:      # the real microphone on from the start (phones: permission given before)
+		voice.mic_on = true
 	if args.has("net-voice") and voice:
 		voice._tone = true
 		voice.mic_on = true
@@ -81,6 +86,18 @@ func _process(delta: float) -> void:
 			_chat_t = 0.0
 			_chat_sent += 1
 			net.send_chat("hello from %s #%d" % [role, _chat_sent])
+	if args.has("net-mic-cycle"):
+		_mic_t += delta
+		var voice := get_node_or_null(^"/root/PortVoice")
+		var chat := get_node_or_null(^"/root/PortChat")
+		var net2 := get_node_or_null(^"/root/PortNet")
+		if _mic_t >= 6.0 and voice and chat and net2 and net2.in_session() and voice._picker:
+			_mic_t = 0.0
+			if not chat.is_open():
+				chat._toggle()
+				print("[net] microphones: %s" % [voice.mic_options()])
+			voice._picker.pressed.emit()
+			print("[net] picker now: %s" % voice._picker.text)
 	match phase:
 		"menu":
 			if file == "main_menu.tscn" and t > 4.0:

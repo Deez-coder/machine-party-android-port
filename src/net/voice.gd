@@ -8,7 +8,8 @@
 ##     (a simple loudness gate), so the others don't hear the room all the time;
 ##   - hold: you are sent while you hold the button down.
 ## The mic starts off. On Android the system asks for the microphone permission the first time the mic is switched on.
-## Who is talking shows under the buttons. On the PC the V key does what the button does.
+## Who is talking shows under the buttons. On the PC the V key does what the button does. The chat box has a "MIC: ..."
+## button that picks the microphone (multiplayer.ini mic).
 ##
 ## Sound path: the engine's input buffer (AudioServer.get_input_frames, at the input rate) -> mono, 16 kHz -> 20 ms
 ## frames (320 samples) -> IMA ADPCM, 4 bits a sample (163 bytes a frame, about 8 KB/s while speaking) -> PortNet
@@ -72,6 +73,9 @@ var _remote := {}                     # peer id -> Speaker
 var _key_down := false
 var _touch_index := -1                # the finger holding the button (hold mode)
 var _stats_at := 0.0
+var _mic := ""                        # multiplayer.ini mic: the chosen microphone's key; "" = the system's pick
+var _route = null                     # JavaClass port.net.MicRoute (Android)
+var _picker: Button                   # "MIC: ..." in the chat box's top row
 
 
 class Speaker:
@@ -101,9 +105,14 @@ func _ready() -> void:
 	if _net and _net.has_signal("voice_received"):
 		_net.voice_received.connect(_on_voice)
 	_chat = get_node_or_null(^"/root/PortChat")
+	if settings:
+		_mic = settings.get_value("multiplayer", "mic")
+	if OS.get_name() == "Android" and ClassDB.class_exists("JavaClassWrapper"):
+		_route = JavaClassWrapper.wrap("port.net.MicRoute")
 	_icon = _make_icon()
 	get_tree().on_request_permissions_result.connect(_on_permission)
 	_build()
+	_build_picker()
 	if "--port-voice-on" in args:          # dev: switch the mic on as soon as a lobby is joined
 		mic_on = true
 
@@ -274,6 +283,83 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_set_holding(false)
 
 
+# --- choosing the microphone -------------------------------------------------------------------------------------------
+# PC: the engine's own list (AudioServer.get_input_device_list, "Default" first). Android: the engine cannot pick one
+# itself, so port.net.MicRoute picks Android's communication device (phone, wired/USB or Bluetooth headset) while the mic
+# is on. The choice is saved in multiplayer.ini (mic); a device that is gone falls back to the system's pick.
+func _build_picker() -> void:
+	if not enabled or _chat == null or not _chat.has_method("add_header_control"):
+		return
+	_picker = Button.new()
+	_picker.focus_mode = Control.FOCUS_NONE
+	_picker.clip_text = true
+	_picker.custom_minimum_size = Vector2(280, 0)
+	_picker.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_picker.pressed.connect(_next_mic)
+	_chat.add_header_control(_picker)
+	_update_picker()
+
+
+## [{key, name}], the system's pick first.
+func mic_options() -> Array[Dictionary]:
+	var out: Array[Dictionary] = [{"key": "", "name": "Auto"}]
+	if _route != null:
+		var parsed = JSON.parse_string(str(_route.list()))
+		if parsed is Array:
+			for d in parsed:
+				if d is Dictionary and str(d.get("key", "")) != "":
+					out.append({"key": str(d.key), "name": str(d.get("name", "Microphone"))})
+	elif OS.get_name() != "Android":
+		for n in AudioServer.get_input_device_list():
+			if n != "Default":
+				var short := n                # Windows: "Microphone (G06-BT)" -> "G06-BT"
+				if short.begins_with("Microphone (") and short.ends_with(")"):
+					short = short.trim_prefix("Microphone (").trim_suffix(")")
+				out.append({"key": n, "name": short})
+	return out
+
+
+func _mic_name() -> String:
+	for o in mic_options():
+		if o.key == _mic:
+			return o.name
+	return "Auto"                         # the chosen one is unplugged: the system's pick is used
+
+
+func _update_picker() -> void:
+	if _picker:
+		_picker.text = "MIC: " + _mic_name()
+
+
+func _next_mic() -> void:
+	var opts := mic_options()
+	var i := 0
+	for k in opts.size():
+		if opts[k].key == _mic:
+			i = (k + 1) % opts.size()
+	_mic = opts[i].key
+	var settings := get_node_or_null(^"/root/PortSettings")
+	if settings and settings.has_method("save_value"):
+		settings.save_value("multiplayer", "mic", _mic)
+	print("[port] voice: microphone choice %s" % ("auto" if _mic == "" else _mic))
+	_update_picker()
+	if _capturing and not _tone:          # switch at once
+		_stop_capture()
+		_start_capture()
+
+
+func _apply_mic() -> void:
+	if _route != null:
+		if not _route.use(_mic) and _mic != "":
+			print("[port] voice: %s is not connected, using the system's microphone" % _mic)
+			_route.use("")
+	elif OS.get_name() != "Android":
+		var want := _mic if _mic != "" and _mic in AudioServer.get_input_device_list() else "Default"
+		if AudioServer.input_device != want:
+			AudioServer.input_device = want
+
+
 # --- capture -----------------------------------------------------------------------------------------------------------
 func _update_capture() -> void:
 	var want := enabled and _talk_wanted() and _layer.visible
@@ -295,6 +381,7 @@ func _start_capture() -> void:
 		_wait_permission = true          # the system asks; _on_permission carries on
 		print("[port] voice: asking for the microphone permission")
 		return
+	_apply_mic()
 	var err := AudioServer.set_input_device_active(true)
 	# ERR_ALREADY_IN_USE: the engine already started the input itself (right after the permission was granted).
 	if err != OK and err != ERR_ALREADY_IN_USE:
@@ -315,6 +402,8 @@ func _stop_capture() -> void:
 	_capturing = false
 	if not _tone:
 		AudioServer.set_input_device_active(false)
+		if _route != null and _mic != "":
+			_route.use("")               # a Bluetooth headset leaves call mode
 		print("[port] voice: microphone off")
 	_pcm.clear()
 	_acc = 0.0
@@ -586,6 +675,8 @@ func _process(_delta: float) -> void:
 	if show:
 		_place()
 		_update_talking()
+		if _picker and _picker.is_visible_in_tree() and Engine.get_process_frames() % 60 == 0:
+			_update_picker()              # a headset plugged in or out while the chat box is open
 	_poll_capture()
 	_poll_playback()
 	if not in_lobby and not _remote.is_empty():

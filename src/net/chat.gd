@@ -67,6 +67,16 @@ func in_session() -> bool:
 	return _net != null and _net.in_session()
 
 
+## A control another script puts in the chat box's top row, left of CLOSE (the voice chat's microphone picker).
+func add_header_control(c: Control) -> void:
+	var close: Control = _panel.find_children("*", "Button", true, false).filter(
+			func(b: Button) -> bool: return b.text == "CLOSE")[0]
+	close.get_parent().add_child(c)
+	close.get_parent().move_child(c, close.get_index())
+	register(c)
+	_style()
+
+
 func is_open() -> bool:
 	return _panel.visible
 

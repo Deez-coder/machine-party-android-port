@@ -108,3 +108,16 @@ are online-only; keep off at first).
   after a minute. The direct WebRTC connection still did not form (the carrier's NAT; STUN alone cannot get through
   it). Only a TURN relay would fix that, which would carry the game traffic through a server: not done (direct play
   only, the user's rule), to be decided by the user.
+
+## Microphone choice (2026-12-03)
+
+- The chat box's top row has "MIC: ..." (voice.gd `_build_picker`), which cycles through the microphones and saves the
+  choice in multiplayer.ini `mic` (PortSettings.save_value keeps the file's other lines). Default "Auto" = the system's
+  pick; a chosen device that is gone falls back to it. Switching while the mic is on restarts the capture at once.
+- PC: the engine's list (AudioServer.get_input_device_list; "Microphone (X)" shown as "X"), set with input_device.
+- Android: the engine's OpenSL driver cannot list or pick inputs, so `android/java/port/net/MicRoute.java` uses
+  AudioManager.getAvailableCommunicationDevices / setCommunicationDevice (Android 12+): phone microphone, wired or USB
+  headset, Bluetooth headset. Set while the mic is on, cleared when it goes off (a Bluetooth headset leaves call mode,
+  which lowers its sound quality while active). Our recording uses the voice-communication preset, which follows it.
+- Tests (`--net-mic-cycle`, `--net-mic-on`): PC lists Auto, Steam Streaming Microphone, G06-BT and switches while the
+  real mic is on; S24 Ultra lists Auto and Phone microphone (no headset connected) and switches cleanly.

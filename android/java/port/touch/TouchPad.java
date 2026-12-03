@@ -106,6 +106,7 @@ public final class TouchPad extends View {
 
     public static TouchPad attach(Activity a) {
         port.net.NetLock.init(a);   /* the game activity's context for the multiplayer Wi-Fi locks (see NetLock) */
+        port.net.MicRoute.init(a);  /* and for picking the voice chat microphone (see MicRoute) */
         File f = new File(new File(a.getExternalFilesDir(null), "config"), "controls.ini");
         TouchPad p = new TouchPad(a, f);
         if (p.players == 0) return null;
