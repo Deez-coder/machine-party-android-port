@@ -1,7 +1,7 @@
 From 284eec6f351f0c7be46f63638bb174e85769ac0e Mon Sep 17 00:00:00 2001
 From: buckdroid <buckdroid@localhost>
 Date: Tue, 24 Nov 2026 17:23:02 +0300
-Subject: [PATCH 11/17] Machine Party port: neutral names for the shadow-budget
+Subject: [PATCH 11/18] Machine Party port: neutral names for the shadow-budget
  and refresh-rate project settings (port_*)
 
 ---

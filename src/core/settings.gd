@@ -20,12 +20,14 @@
 ##   An empty value (or a missing key) means "as the preset says". Read once at start.
 ##   multiplayer.ini nickname   = the name other players see ("" = "Player" plus 4 digits of the player id)
 ##                   lan        = on | off                       (look for and announce games on the local network)
+##                   chat       = on | off                       (in-game chat, src/net/chat.gd)
+##                   voice      = on | off      voice_mode = toggle | hold      voice_volume = 0 .. 2 (src/net/voice.gd)
 extends Node
 
 const DEFAULTS := {
 	"graphics": {"preset": "auto", "shadow_distance": "", "omni_shadows": "", "shadow_softness": "",
 			"render_scale": "", "fps_cap": "", "shadow_refresh": "", "min_render_scale": "", "lod_threshold": "", "lod_bias_cap": ""},
-	"multiplayer": {"nickname": "", "lan": "on"},
+	"multiplayer": {"nickname": "", "lan": "on", "chat": "on", "voice": "on", "voice_mode": "toggle", "voice_volume": "1.0"},
 }
 
 var config_dir := "user://config"

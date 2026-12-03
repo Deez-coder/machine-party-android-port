@@ -5,6 +5,9 @@
 ##   join: <exe> -- --net=join --net-lobby=lan|<18 digits>|file:C:/x/lobby.txt --port-player=Guest
 ## Optional: --net-seconds=40 (time in the first minigame's play state before reporting and quitting),
 ##           --net-timeout=240.
+##           --net-chat: send a chat line every 8 s while in a lobby and count the lines from the others.
+##           --net-shot: save a picture of the window with every report (user://net_shot_<role>_<t>.png).
+##           --net-voice: the voice chat sends a test tone (mic on from the start) and logs frames received.
 ## The host opens a lobby through the main menu's own lobby scene, writes the room code to --net-out, waits until
 ## --net-players are in, skips the intro and presses Start. Every copy presses Ready on briefing screens and, while a
 ## minigame is playing, turns its stick in a circle and pulses action_1. Every 5 s it prints the scene, the minigame
@@ -25,6 +28,9 @@ var _remote_moves := 0
 var _ready_t := 0.0
 var _lobby_written := false
 var _start_t := -1.0
+var _chat_t := 0.0
+var _chat_sent := 0
+var _chat_heard := 0
 
 
 func _ready() -> void:
@@ -43,6 +49,15 @@ func _ready() -> void:
 	timeout = float(args.get("net-timeout", "240"))
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	print("[net] driver: %s" % role)
+	var net := get_node_or_null(^"/root/PortNet")
+	if args.has("net-chat") and net:
+		net.chat_received.connect(func(sender: int, _text: String) -> void:
+			if sender != net.my_peer():
+				_chat_heard += 1)
+	var voice := get_node_or_null(^"/root/PortVoice")
+	if args.has("net-voice") and voice:
+		voice._tone = true
+		voice.mic_on = true
 
 
 func _process(delta: float) -> void:
@@ -59,6 +74,13 @@ func _process(delta: float) -> void:
 	if _report_t >= 5.0:
 		_report_t = 0.0
 		_report(scene)
+	if args.has("net-chat"):
+		_chat_t += delta
+		var net := get_node_or_null(^"/root/PortNet")
+		if _chat_t >= 8.0 and net and net.in_session():
+			_chat_t = 0.0
+			_chat_sent += 1
+			net.send_chat("hello from %s #%d" % [role, _chat_sent])
 	match phase:
 		"menu":
 			if file == "main_menu.tscn" and t > 4.0:
@@ -212,6 +234,8 @@ func _report(scene: Node) -> void:
 			moved += 1
 		_last_pos[id] = b.global_position
 	_remote_moves += moved
+	if args.has("net-shot"):
+		get_viewport().get_texture().get_image().save_png("user://net_shot_%s_%d.png" % [role, int(t)])
 	print("[net] t=%.0f %s phase=%s state=%s peers=%s players=%d remote bodies=%d moved=%d fps=%d" % [t,
 			scene.scene_file_path.get_file(), phase, _state_name(scene),
 			multiplayer.get_peers() if multiplayer.has_multiplayer_peer() else [],
@@ -220,6 +244,12 @@ func _report(scene: Node) -> void:
 
 func _finish(status: String) -> void:
 	set_process(false)
-	print("[net] result: %s, %s, remote movements seen %d, peers %s" % [role, status, _remote_moves,
-			multiplayer.get_peers() if multiplayer.has_multiplayer_peer() else []])
+	var voice_in := 0
+	var voice := get_node_or_null(^"/root/PortVoice")
+	if voice:
+		for sp in voice._remote.values():
+			voice_in += sp.frames_in
+	print("[net] result: %s, %s, remote movements seen %d, peers %s, chat sent %d heard %d, voice frames in %d" % [
+			role, status, _remote_moves, multiplayer.get_peers() if multiplayer.has_multiplayer_peer() else [],
+			_chat_sent, _chat_heard, voice_in])
 	get_tree().quit()

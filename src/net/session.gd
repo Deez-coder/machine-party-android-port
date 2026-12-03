@@ -30,6 +30,8 @@ extends Node
 signal lobby_created(ok: bool, lobby_id: int)
 signal lobby_joined(lobby_id: int, response: int)
 signal lobbies_changed
+signal chat_received(sender: int, text: String)                      # sender: the player's network peer id
+signal voice_received(sender: int, seq: int, frame: PackedByteArray)
 
 const PROTOCOL := 1
 const APP := "partyport"
@@ -45,6 +47,10 @@ const OFFER_RETRY := 4.0           # brokers deliver at most once: the offer is 
 const STUN := ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
 const STUN_WAIT := 6.0
 const RoomSignal := preload("res://port/net/room_signal.gd")
+const MAX_CHAT := 200
+const CHAT_PER_10S := 10           # per player, checked by the host
+const MAX_VOICE_FRAME := 512
+const VOICE_PER_SEC := 100
 const ENTER_SUCCESS := 1
 const ENTER_DOESNT_EXIST := 2
 const ENTER_FULL := 4
@@ -412,6 +418,115 @@ func _heard(raw: PackedByteArray, ip: String) -> void:
 			"seen": _now()}
 	if not known or prev.get("players") != _found[id].players or prev.get("joinable") != _found[id].joinable:
 		lobbies_changed.emit()
+
+
+# --- chat and voice (src/net/chat.gd, voice.gd): RPCs on this node, which every copy has at the same path ----------
+## Members send to the host; the host checks the sender and the limits, delivers to itself and forwards to the others
+## (the same star as the game). Text is plain and short; voice frames are small and sent without resends.
+func in_session() -> bool:
+	return lobby_id != 0 and multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer is SteamMultiplayerPeer 			and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+func my_peer() -> int:
+	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 0
+
+
+func member_name(peer: int) -> String:
+	var nm := get_node_or_null(^"/root/NetworkManager")
+	if nm and nm.get("active_backend"):
+		var info: Dictionary = nm.active_backend.connected_players.get(peer, {})
+		if info.has("name"):
+			return _clean_name(str(info.name))
+	return "Player"
+
+
+func send_chat(text: String) -> void:
+	if not in_session():
+		return
+	if multiplayer.is_server():
+		_deliver_chat(1, text)
+	else:
+		_chat_to_host.rpc_id(1, text)
+
+
+func send_voice(seq: int, frame: PackedByteArray) -> void:
+	if not in_session():
+		return
+	if multiplayer.is_server():
+		_deliver_voice(1, seq, frame)
+	else:
+		_voice_to_host.rpc_id(1, seq, frame)
+
+
+var _chat_times := {}              # host: peer -> [times]
+var _voice_count := {}             # host: peer -> [second, count]
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _chat_to_host(text: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var from := multiplayer.get_remote_sender_id()
+	var now := _now()
+	var times: Array = _chat_times.get(from, [])
+	times = times.filter(func(t2: float) -> bool: return now - t2 < 10.0)
+	if times.size() >= CHAT_PER_10S:
+		return
+	times.append(now)
+	_chat_times[from] = times
+	_deliver_chat(from, text)
+
+
+func _deliver_chat(from: int, text: String) -> void:
+	text = clean_chat(text)
+	if text == "":
+		return
+	chat_received.emit(from, text)
+	_chat_out.rpc(from, text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _chat_out(from: int, text: String) -> void:
+	chat_received.emit(from, clean_chat(text))
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _voice_to_host(seq: int, frame: PackedByteArray) -> void:
+	if not multiplayer.is_server() or frame.size() > MAX_VOICE_FRAME:
+		return
+	var from := multiplayer.get_remote_sender_id()
+	var sec := int(_now())
+	var c: Array = _voice_count.get(from, [sec, 0])
+	if c[0] != sec:
+		c = [sec, 0]
+	c[1] += 1
+	_voice_count[from] = c
+	if c[1] > VOICE_PER_SEC:
+		return
+	_deliver_voice(from, seq, frame)
+
+
+func _deliver_voice(from: int, seq: int, frame: PackedByteArray) -> void:
+	if from != 1:
+		voice_received.emit(from, seq, frame)
+	for p in multiplayer.get_peers():
+		if p != from:
+			_voice_out.rpc_id(p, from, seq & 0xFFFF, frame)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _voice_out(from: int, seq: int, frame: PackedByteArray) -> void:
+	if frame.size() <= MAX_VOICE_FRAME:
+		voice_received.emit(from, seq, frame)
+
+
+## Plain text only: no control characters, one line, at most 200 characters.
+static func clean_chat(t: String) -> String:
+	var out := ""
+	for ch in t.strip_edges():
+		if ch.unicode_at(0) >= 32:
+			out += ch
+	return out.substr(0, MAX_CHAT)
 
 
 # --- internet: the room and WebRTC --------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 From 4e6aab5c6d79e711d04f75da30ce1757d2e2977c Mon Sep 17 00:00:00 2001
 From: buckdroid <buckdroid@localhost>
 Date: Tue, 24 Nov 2026 16:46:36 +0300
-Subject: [PATCH 06/17] Buckdroid 46-0003b: re-apply the touch-boost opt-out
+Subject: [PATCH 06/18] Buckdroid 46-0003b: re-apply the touch-boost opt-out
  whenever the window gains focus
 
 ---

@@ -1,0 +1,48 @@
+From 7af482b8d70c641ae1b973b22e1c7bbd5d70daf9 Mon Sep 17 00:00:00 2001
+From: Deez-coder <Deez-coder@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 11:45:58 +0300
+Subject: [PATCH 18/18] Machine Party port: voice chat microphone (RECORD_AUDIO
+ permission, voice-communication recording preset)
+
+---
+ platform/android/audio_driver_opensl.cpp               | 10 ++++++++++
+ platform/android/java/app/src/main/AndroidManifest.xml |  2 ++
+ 2 files changed, 12 insertions(+)
+
+diff --git a/platform/android/audio_driver_opensl.cpp b/platform/android/audio_driver_opensl.cpp
+index 9dfb60a..6a8b89f 100644
+--- a/platform/android/audio_driver_opensl.cpp
++++ b/platform/android/audio_driver_opensl.cpp
+@@ -228,6 +228,16 @@ Error AudioDriverOpenSL::init_input_device() {
+ 	SLresult res = (*EngineItf)->CreateAudioRecorder(EngineItf, &recorder, &recSource, &recSnk, 2, ids, req);
+ 	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+ 
++	// Machine Party port: record for voice chat (the phone's echo cancelling, noise suppression and level control).
++	// Must be set before Realize; a phone that refuses it records as before.
++	SLAndroidConfigurationItf config_itf;
++	if ((*recorder)->GetInterface(recorder, SL_IID_ANDROIDCONFIGURATION, (void *)&config_itf) == SL_RESULT_SUCCESS) {
++		SLuint32 preset = SL_ANDROID_RECORDING_PRESET_VOICE_COMMUNICATION;
++		if ((*config_itf)->SetConfiguration(config_itf, SL_ANDROID_KEY_RECORDING_PRESET, &preset, sizeof(SLuint32)) != SL_RESULT_SUCCESS) {
++			WARN_PRINT("Machine Party port: the voice-communication recording preset was refused");
++		}
++	}
++
+ 	res = (*recorder)->Realize(recorder, SL_BOOLEAN_FALSE);
+ 	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+ 
+diff --git a/platform/android/java/app/src/main/AndroidManifest.xml b/platform/android/java/app/src/main/AndroidManifest.xml
+index c4e8850..5b6c1da 100644
+--- a/platform/android/java/app/src/main/AndroidManifest.xml
++++ b/platform/android/java/app/src/main/AndroidManifest.xml
+@@ -24,6 +24,8 @@
+     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
++    <!-- Machine Party port: voice chat in multiplayer. Asked for the first time the player switches the mic on. -->
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+ 
+     <application
+         android:label="Party Port"
+-- 
+2.53.0.windows.2
+

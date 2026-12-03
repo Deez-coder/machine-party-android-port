@@ -214,6 +214,15 @@ public class LauncherActivity extends KitActivity {
         m.addView(name, fullWidth(48));
         m.addView(toggle(mp, "lan", "Games on this Wi-Fi", "on", "off", "on",
                 "Host: other phones on the same Wi-Fi see your game under Join. Join: lists the games hosted nearby."));
+        m.addView(toggle(mp, "chat", "Text chat", "on", "off", "on",
+                "A CHAT button in the lobby and during online games."));
+        m.addView(toggle(mp, "voice", "Voice chat", "on", "off", "on",
+                "A mic button next to CHAT. The mic starts off; Android asks for the microphone the first time."));
+        m.addView(choice(mp, "voice_mode", "Talk", new String[]{"toggle", "hold"},
+                new String[]{"Tap to switch", "Hold to talk"}, "toggle",
+                "Tap to switch: while the mic is on you are only sent when you speak. Hold to talk: sent while you hold the button."));
+        m.addView(choice(mp, "voice_volume", "Voice volume", new String[]{"0.5", "1.0", "1.5", "2.0"},
+                new String[]{"50%", "100%", "150%", "200%"}, "1.0", "How loud the other players are."));
         m.addView(text("Up to 4 players: on this device (touch and controllers), on other phones and PCs running Party "
                 + "Port, or both. In the game: Start > Host, then share the room code (the lobby's copy button), or Join. "
                 + "Games are played directly between the devices (the host connects everyone); never through Steam or "

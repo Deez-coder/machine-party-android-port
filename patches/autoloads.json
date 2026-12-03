@@ -30,6 +30,14 @@
       "script": "net/join_menu.gd"
     },
     {
+      "name": "PortChat",
+      "script": "net/chat.gd"
+    },
+    {
+      "name": "PortVoice",
+      "script": "net/voice.gd"
+    },
+    {
       "name": "Steam",
       "script": "platform/steam_stub.gd"
     }

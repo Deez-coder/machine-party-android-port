@@ -17,10 +17,10 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 - **Achievements and the two statistics stay on the device** (`src/platform/platform.gd`, autoload `PortPlatform`,
   `user://port/achievements.cfg`), reached through the Steam stub. *Why:* the game's achievement backend talks to
   Steam.
-- **`SteamMultiplayerPeer` stand-in class** (`src/platform/steam_multiplayer_peer.gd`, registered in the game's global
-  class list by the installer): an always-disconnected peer. *Why:* the game's Steam network backend declares a
-  variable of that type and NetworkManager preloads it; without the class NetworkManager would not compile. It never
-  connects to anything.
+- **`SteamMultiplayerPeer` class of our own** (`src/platform/steam_multiplayer_peer.gd`, registered in the game's global
+  class list by the installer): a `MultiplayerPeerExtension` that carries the game's traffic over our own connections
+  (see Multiplayer below). *Why:* the game's Steam network backend declares a variable of that type and NetworkManager
+  preloads it; it never talks to Steam.
 - **GDExtension descriptors removed** from the converted data (`patches/versions.json` `remove_files`: GodotSteam,
   steam-multiplayer-peer, audio_gate and the extension list). *Why:* their libraries don't exist for Android, and the
   port must never load Steam.
@@ -122,6 +122,24 @@ docs/PERFORMANCE.md 2b.
   overrides, touch players 2 / 1 / off (user's choice: a launcher setting, no in-game switch), touch look, vibration.
 - **Required texts**: "you need your own copy from Steam", the not-affiliated notice, a Steam store link, the license
   scope. The app never connects to Steam or the game's online services.
+
+### Multiplayer (`src/net`, `src/platform/steam_stub.gd`, engine patches 0017-0018; docs/MULTIPLAYER_NOTES.md)
+- **Local network play**: the game's lobby scene runs unchanged on its Steam backend; our Steam stub answers its lobby
+  calls with PortNet (`src/net/session.gd`): ENet on UDP 47620, announcements on 47630, 18-digit room codes. The main
+  menu's Join opens our list of nearby games plus "join with copied code" (`src/net/join_menu.gd`). Android keeps a
+  multicast lock and a low-latency Wi-Fi lock (`android/java/port/net/NetLock.java`); patch 0017 adds the network
+  permissions. *Why:* real multiplayer without Steam or any official service.
+- **Internet play**: WebRTC peer to peer (webrtc-native 1.2.2, MIT) with encrypted room signalling over public MQTT
+  brokers (`src/net/room_signal.gd`), the Buckshot port's system. Local addresses are never sent; no relay server.
+- **Text chat** (`src/net/chat.gd`, autoload PortChat; multiplayer.ini `chat`): a CHAT button in the lobby and during
+  online games; messages go through the host (200 characters, plain text, 10 per 10 s). Touch: our boxes are passed
+  through the touch view (`TouchPad.setPassRects`). *Why:* the user's request, as in the Buckshot port.
+- **Voice chat** (`src/net/voice.gd`, autoload PortVoice; multiplayer.ini `voice`, `voice_mode`, `voice_volume`): a mic
+  button (the Buckshot port's icon, `src/ui/mic.png`) next to CHAT, tap to switch or hold to talk, loudness gate,
+  16 kHz IMA ADPCM through the host, a line saying who is talking. `audio/driver/enable_input = true`
+  (`patches/versions.json`); patch 0018 adds RECORD_AUDIO and records with Android's voice-communication preset (echo
+  cancelling, noise suppression). The mic starts off and nothing is stored. *Why:* the user's request.
+- Launcher Multiplayer card: name, local network, chat, voice, talk mode, voice volume.
 
 ### Developer tools (not part of the app)
 - `tools/gdpck.py` (PCK format 3), `tools/build_patched_pck.py`, `tools/pc_bench.py`, `src_dev/test_driver.gd`

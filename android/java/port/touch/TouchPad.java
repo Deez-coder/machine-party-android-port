@@ -91,6 +91,19 @@ public final class TouchPad extends View {
     /* ------------------------------------------------------------ set up */
 
     /* Puts the controls over the game unless touch_players = 0; returns null then. */
+    /* Our own on-screen boxes over the game (chat, mic: src/net/chat.gd, voice.gd), as fractions of the screen
+     * [left, top, right, bottom, ...]: a finger that lands in one goes to the game instead of the pads, and the box
+     * handles it. Set from GDScript through JavaClassWrapper. (After the Buckshot port's TouchPad.setPassRects.) */
+    static volatile float[] passRects = new float[0];
+    public static void setPassRects(float[] rects) { passRects = rects != null ? rects : new float[0]; }
+
+    static boolean inPassRect(float fx, float fy) {
+        float[] r = passRects;
+        for (int i = 0; i + 3 < r.length; i += 4)
+            if (fx >= r[i] && fy >= r[i + 1] && fx <= r[i + 2] && fy <= r[i + 3]) return true;
+        return false;
+    }
+
     public static TouchPad attach(Activity a) {
         port.net.NetLock.init(a);   /* the game activity's context for the multiplayer Wi-Fi locks (see NetLock) */
         File f = new File(new File(a.getExternalFilesDir(null), "config"), "controls.ini");
@@ -266,6 +279,8 @@ public final class TouchPad extends View {
         reloadIfChanged();
         if (players == 0) return false;
         int kind = e.getActionMasked(), idx = e.getActionIndex();
+        if (kind == MotionEvent.ACTION_DOWN && getWidth() > 0 && getHeight() > 0
+                && inPassRect(e.getX() / getWidth(), e.getY() / getHeight())) return false;   /* to the game */
         if (kind == MotionEvent.ACTION_DOWN && hiddenByController) { hiddenByController = false; invalidate(); }
         for (int i = 0; i < e.getPointerCount(); i++) {
             int id = e.getPointerId(i);

@@ -77,3 +77,18 @@ are online-only; keep off at first).
   way back in to its own public address); a test from mobile data is still to do.
 - PC tests run on the Godot 4.6.3 editor binary (`.work/pc/4.6.3e`, it loads the debug WebRTC DLL; its headless mode
   crashes, so tests use small windows).
+
+## Step 3: text and voice chat (2026-12-03, from the Buckshot port's newest release)
+
+- `src/net/chat.gd` (PortChat) and `src/net/voice.gd` (PortVoice), adapted from the Buckshot port. Both ride on RPCs on
+  the PortNet node: members send to the host, which checks the sender and limits (chat 10 per 10 s, voice 100 frames a
+  second, 512 bytes at most) and forwards to the others. Voice frames are unreliable RPCs.
+- Buttons at the top right of the lobby and the match: mic icon, then CHAT. A line under the chat's boxes says who is
+  talking (it moves below the chat's message popup or its open box). On the PC, V does what the mic button does.
+- Touch: the touch view lets fingers on our boxes through (`TouchPad.setPassRects`, rects in 0..1 window units, sent
+  every 0.25 s when they change); taps are handled in GDScript since the game does not turn touches into clicks.
+- Android: engine patch 0018 (RECORD_AUDIO, OpenSL recorder with SL_ANDROID_RECORDING_PRESET_VOICE_COMMUNICATION);
+  the permission is asked the first time the mic is switched on. `audio/driver/enable_input = true` in the overrides.
+- Test flags (`src_dev/net_driver.gd`): `--net-chat` (a line every 8 s, counts the others' lines), `--net-voice` (test
+  tone instead of the mic), `--net-shot` (window pictures). Two PC copies on the local network: chat lines arrive both
+  ways, about 1,800-2,500 voice frames received each way with none late; the talking line no longer covers the popup.

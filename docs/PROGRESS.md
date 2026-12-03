@@ -209,3 +209,11 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   desktop org.json); refresh after an update replaces only the changed script; wrong files get clear messages.
 - Not yet on the phone: first run = install `.work/apk/partyport_test.apk`, pick the .pck, time the setup with the
   real libpartyconvert, play, check the settings pages, refresh after an update.
+
+### 2026-12-03 (multiplayer: local network, internet, chat and voice)
+- Local network play, then internet play over WebRTC (the Buckshot port's room system), then the Buckshot-style launcher
+  layout, then text and voice chat from the Buckshot port's newest release. Details and tests: docs/MULTIPLAYER_NOTES.md.
+- Chat and voice checked on two PC copies and S24 Ultra hosting + PC joining (test tone, not the real microphone):
+  lines both ways, voice frames none late, phone at 60 fps. Still to do by hand: the real microphone on the phone (the
+  permission prompt needs a tap), an internet test from mobile data.
+

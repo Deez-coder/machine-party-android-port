@@ -1,7 +1,7 @@
 From 76b1994e57c07e16b55f76f6f90f82f19b043d4e Mon Sep 17 00:00:00 2001
 From: buckdroid <buckdroid@localhost>
 Date: Wed, 25 Nov 2026 15:44:08 +0300
-Subject: [PATCH 09/17] Buckdroid: Android skips unchanged custom cursor
+Subject: [PATCH 09/18] Buckdroid: Android skips unchanged custom cursor
  updates (Java asset lookups every frame)
 
 ---
