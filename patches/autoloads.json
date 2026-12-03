@@ -38,6 +38,14 @@
       "script": "net/voice.gd"
     },
     {
+      "name": "PortFixes",
+      "script": "compat/game_fixes.gd"
+    },
+    {
+      "name": "PortPerf",
+      "script": "ui/perf_overlay.gd"
+    },
+    {
       "name": "Steam",
       "script": "platform/steam_stub.gd"
     }

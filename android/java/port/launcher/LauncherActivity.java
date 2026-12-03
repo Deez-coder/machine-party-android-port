@@ -230,6 +230,17 @@ public class LauncherActivity extends KitActivity {
                 + "the game's online services. As in any direct game, the players can see each other's network address.",
                 11, DIM, false));
         content.addView(m);
+
+        LinearLayout rep = card();
+        rep.addView(header("Something went wrong?"));
+        rep.addView(text("Export logs saves the game's logs, your settings and your phone's model into a zip in Downloads "
+                + "and opens the share menu. Send it with what happened (which minigame, how many players, Wi-Fi or "
+                + "mobile data). It contains no game files.", 12, DIM, false));
+        rep.addView(space(8));
+        Button export = button("Export logs", CARD2);
+        export.setOnClickListener(v -> { toast("Collecting the logs..."); LogExport.run(this); });
+        rep.addView(export, fullWidth(44));
+        content.addView(rep);
     }
 
     void openSteam() {
@@ -359,6 +370,25 @@ public class LauncherActivity extends KitActivity {
                 "When the phone cannot keep up, moving shadows are redrawn less often first, then the 3D resolution drops "
                         + "this far; both come back when there is room."));
         content.addView(perf);
+
+        /* Performance overlay (src/ui/perf_overlay.gd): a switch, then one toggle per line, top to bottom as shown. */
+        LinearLayout ov = card();
+        ov.addView(header("Performance overlay"));
+        ov.addView(toggle(g, "perf_overlay", "Show the overlay", "on", "off", "off",
+                "A list in the top left corner, one value per line. Useful when reporting how the game runs."));
+        String[][] lines = {
+                {"fps", "FPS", "on", "Frames per second, and the 1% low (the slowest moments) of the last 10 s."},
+                {"frametime", "FRAME", "on", "Average time per frame, and the slowest frame of the last 10 s."},
+                {"cpu", "CPU", "off", "Processor time per frame (game logic and preparing the picture)."},
+                {"gpu", "GPU", "off", "Graphics chip time per frame."},
+                {"resolution", "RES", "off", "The 3D resolution right now (dynamic resolution lowers it when needed)."},
+                {"drawcalls", "DRAWS", "off", "Draw calls per frame: how much the scene asks of the phone."},
+                {"memory", "MEM", "off", "Memory used by the game, and video memory."},
+                {"ping", "PING", "on", "Round trip to the host (on the host: to each player), in online games."},
+                {"temperature", "TEMP", "on", "Battery temperature, and whether Android is slowing the phone down to cool it."},
+                {"battery", "BATT", "off", "Battery level."}};
+        for (String[] l : lines) ov.addView(toggle(g, "perf_" + l[0], l[1], "on", "off", l[2], l[3]));
+
 
         LinearLayout adv = card();
         adv.addView(header("Advanced"));

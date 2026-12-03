@@ -58,6 +58,7 @@ final class LogExport {
                     + "device " + Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + ")\n"
                     + "android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")\n"
                     + "abi " + Arrays.toString(Build.SUPPORTED_ABIS) + "\n"
+                    + "chip " + (Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL : Build.HARDWARE) + "\n"
                     + "exported " + new Date() + "\n";
             put(z, "info.txt", info.getBytes(StandardCharsets.UTF_8));
             put(z, "logcat.txt", logcat());

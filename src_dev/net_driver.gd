@@ -13,6 +13,7 @@
 ##           --net-mic-on: switch the real microphone on as soon as a lobby is joined.
 ##           --net-mic-cycle: open the chat box and press its MIC: picker every 6 s (logs each choice).
 ##           --net-voice: the voice chat sends a test tone (mic on from the start) and logs frames received.
+##           --net-minigame=DuckHunt: the host plays a custom game of only this minigame (Globals.MinigameIdentifier name).
 ## The host opens a lobby through the main menu's own lobby scene, writes the room code to --net-out, waits until
 ## --net-players are in, skips the intro and presses Start. Every copy presses Ready on briefing screens and, while a
 ## minigame is playing, turns its stick in a circle and pulses action_1. Every 5 s it prints the scene, the minigame
@@ -125,7 +126,7 @@ func _process(delta: float) -> void:
 func _leave_menu(menu: Node) -> void:
 	if role == "host":
 		GameManager.host_game = true
-		GameManager.custom_game = false
+		GameManager.custom_game = args.has("net-minigame")
 		GameManager.arcade_game = false
 	else:
 		var id := _lobby_to_join()
@@ -210,6 +211,11 @@ func _host_lobby(scene: Node) -> void:
 			print("[net] t=%.1f %d players in the lobby" % [t, want])
 		elif t - _start_t > 3.0:
 			Globals.skipping_intro_cutscene = true
+			if args.has("net-minigame"):
+				Globals.session_playlist.clear()
+				Globals.session_playlist.append(MinigameListResource.create(
+						Globals.MinigameIdentifier[args["net-minigame"]], 2))
+				print("[net] playlist: %s only" % args["net-minigame"])
 			var lh = scene.get("lobby_handler")
 			print("[net] t=%.1f pressing Start" % t)
 			lh.start_pressed.emit()

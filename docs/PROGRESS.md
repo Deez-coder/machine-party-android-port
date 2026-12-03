@@ -226,3 +226,13 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Short room codes (base32 as in the Buckshot port), the code shown in the lobby, a code box in JOIN A GAME, the game's
   fonts in our boxes; checked on PC and phone. Test build now `.work/share/PartyPort-0.1.0-test2.apk`.
 
+### 2026-12-03 (tester feedback from test2)
+- Two players (the user and a friend on a Snapdragon 680) played online: "ran pretty much perfectly", smooth on the
+  680. Reports: no shoulder buttons in the sniper minigame online; the friend's first sniper turn showed the other
+  player's view.
+- Fixed: online minigames now get their own touch controls (were the menu set). Checked on PC: "duck_hunt -> controls
+  move,south,east,LT,RT,LB,RB,start" online.
+- Sniper view: the game's camera depends on one setup message; added a logged safety net (PortFixes). No false
+  triggers in a PC sniper game.
+- Added the performance overlay (per-line toggles in the launcher, Afterburner-style list), a 30 s perf line in the log,
+  and Export logs on the Game page. PC check: overlay, ping 5 ms between two copies.

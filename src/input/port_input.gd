@@ -122,9 +122,14 @@ func _process(delta: float) -> void:
 ## 1: what the current screen uses.
 func _current_controls() -> int:
 	var root := get_tree().root
-	var minigame := root.get_node_or_null(^"LocalGame/Minigame")
+	# Local play runs under LocalGame, online play under Game (same children). Online used to fall back to the menu
+	# controls, so minigames needing more (duck_hunt's shoulder buttons) were missing them (tester report).
+	var game := root.get_node_or_null(^"LocalGame")
+	if game == null:
+		game = root.get_node_or_null(^"Game")
+	var minigame := game.get_node_or_null(^"Minigame") if game else null
 	if minigame:
-		var intermission := root.get_node_or_null(^"LocalGame/intermission")
+		var intermission := game.get_node_or_null(^"intermission")
 		var between := intermission is Node3D and (intermission as Node3D).is_visible_in_tree()
 		for child in minigame.get_children():
 			if not between and MINIGAMES.has(String(child.name)):

@@ -154,12 +154,31 @@ docs/PERFORMANCE.md 2b.
   headset through AudioManager's communication device). *Why:* the user's request.
 - Launcher Multiplayer card: name, local network, chat, voice, talk mode, voice volume.
 
+### Performance overlay and reports (`src/ui/perf_overlay.gd`, autoload `PortPerf`; `android/java/port/perf/DeviceStats.java`)
+- **Performance overlay**: a list in the top left corner, one value per line with a short coloured label (FPS with 1%
+  low, FRAME time with the slowest frame, CPU, GPU, RES, DRAWS, MEM, PING, TEMP with Android's throttling level, BATT).
+  Launcher: Graphics > Performance overlay, a switch plus a toggle per line (graphics.ini `perf_overlay`,
+  `perf_<item>`); F3 on a keyboard. Ping is a small message to the host and back every 2 s, only while shown.
+  *Why:* testers' request (a Snapdragon 680 felt smooth but couldn't say whether it held 60).
+- **Performance line in the log** every 30 s, overlay on or off (`[port] perf:`: fps, 1% low, slowest frame, draw
+  calls, video memory, the render settings in use, temperature). *Why:* exported logs then show how a game ran.
+- **Export logs on the Game page** too (it was only under About), and the zip's info.txt names the chip. *Why:*
+  easier for players to find when reporting a bug.
+
 ### Fixes
+- **Online games showed the menu's touch buttons in minigames** (`src/input/port_input.gd`): only local games' minigames
+  were recognised (`LocalGame`), so online play (`Game`) fell back to the menu set; the sniper minigame's shoulder
+  buttons (scope speed) were missing. Found by testers.
+- **Sniper view safety net** (`src/compat/game_fixes.gd`, autoload `PortFixes`, online clients only): a tester's friend
+  saw another player's view instead of the scope on their first sniper turn. The game switches to the sniper camera only
+  when the host's setup message for the sniper runs on that player's copy; if it is still missing 3 s after the sniper
+  appears, the game's own setup runs locally, and if another camera is shown the sniper camera is made current again.
+  Logs "[port] fix:" when it acts (never in normal PC tests). Cause not proven (no log from that game).
 - **Launcher setup ran out of memory on phones** (`Converter.java`): converted textures were kept until the end of the
   setup; each is now released once written. Found on the first phone run (stopped at 492 of 553 textures).
 
 ### Developer tools (not part of the app)
 - `tools/gdpck.py` (PCK format 3), `tools/build_patched_pck.py`, `tools/pc_bench.py`, `src_dev/test_driver.gd`
-  (benchmark mode, rig dump, screenshots), `tools/audit_repo.py`, `tools/compare_shots.gd`,
+  (benchmark mode, rig dump, screenshots), `src_dev/net_driver.gd` `--net-minigame=<id>` (a custom game of one minigame), `tools/audit_repo.py`, `tools/compare_shots.gd`,
   `tools/transcode_etc2.gd`, `tools/make_test_apk.py`, `tools/phone_bench.py` (adb only: install, start, stop,
   read results; no taps or key presses).
