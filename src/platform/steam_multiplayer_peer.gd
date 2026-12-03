@@ -366,13 +366,6 @@ func _say_bye() -> void:
 		_flush(p)
 
 
-## Quitting the game never calls close(): Godot just releases the peer at shutdown (a PC host that quit left its
-## players reconnecting for 20 s). The goodbye goes out here instead.
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE:
-		_say_bye()
-
-
 func _close() -> void:
 	_say_bye()
 	for p in _conns:

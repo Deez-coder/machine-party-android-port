@@ -131,6 +131,11 @@ docs/PERFORMANCE.md 2b.
   permissions. *Why:* real multiplayer without Steam or any official service.
 - **Internet play**: WebRTC peer to peer (webrtc-native 1.2.2, MIT) with encrypted room signalling over public MQTT
   brokers (`src/net/room_signal.gd`), the Buckshot port's system. Local addresses are never sent; no relay server.
+- **Short room codes and a code box** (`src/net/lobby_code.gd`, `src/net/join_menu.gd`): the room code is shown in the
+  lobby as 12 characters (Crockford base32, from the Buckshot port) and can be typed into JOIN A GAME; COPY ROOM ID
+  and INVITE copy it. *Why:* the user's request; 18 digits were long to read out and type.
+- **The game's fonts in our boxes** (`src/ui/port_theme.gd`): chat, voice, join menu and room code use Terminal F4 /
+  White Rabbit from the player's own game data. *Why:* the user's request; they now match the game.
 - **Reconnecting after a drop** (`src/platform/steam_multiplayer_peer.gd`, `src/net/session.gd`): a dropped player's seat
   is held for 20 s while their game reconnects by itself (local network or internet room); held messages are delivered
   after. *Why:* Wi-Fi hiccups and phones switching networks, as in the Buckshot port.

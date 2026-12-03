@@ -22,6 +22,7 @@ extends Node
 const LOBBY_SCENE := "res://scenes/lobby/lobby_scene.tscn"
 const MATCH_SCENE := "res://scenes/game.tscn"
 const ICON_PATH := "res://port/ui/mic.png"
+const PortTheme := preload("res://port/ui/port_theme.gd")
 const RATE := 16000
 const FRAME := 320                    # samples in a 20 ms frame
 const FRAME_SEC := 0.02
@@ -176,12 +177,13 @@ func _build() -> void:
 	_talking.anchor_right = 1.0
 	_talking.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_talking.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_talking.add_theme_font_size_override(&"font_size", 20)
+	_talking.add_theme_font_size_override(&"font_size", 24)
 	_talking.add_theme_color_override(&"font_color", Color(0.55, 1.0, 0.6))
 	_talking.add_theme_color_override(&"font_shadow_color", Color.BLACK)
 	_talking.add_theme_constant_override(&"shadow_offset_x", 2)
 	_talking.add_theme_constant_override(&"shadow_offset_y", 2)
 	_layer.add_child(_talking)
+	PortTheme.apply(_talking)                # the game's fonts (the MIC: picker gets them from the chat box)
 	_layer.visible = false
 	if _chat and _chat.has_method("register"):
 		_chat.register(_button)          # the touch view lets fingers on it through to the game

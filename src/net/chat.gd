@@ -18,6 +18,7 @@ const MAX_LINES := 100
 const SEND_INTERVAL := 1.0
 const POPUP_SECONDS := 4.0
 const LAYER := 55
+const PortTheme := preload("res://port/ui/port_theme.gd")
 
 var enabled := true
 var _net: Node
@@ -54,6 +55,9 @@ func _ready() -> void:
 
 
 func register(c: Control) -> void:
+	for i in range(_overlay.size() - 1, -1, -1):   # boxes of closed menus
+		if not is_instance_valid(_overlay[i]):
+			_overlay.remove_at(i)
 	if not _overlay.has(c):
 		_overlay.append(c)
 
@@ -101,8 +105,7 @@ func notice(text: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _layer.visible:
-		return
+	# Taps work on every registered box that is on screen, also while the chat itself is hidden (the join menu).
 	if event is InputEventScreenTouch:
 		if event.pressed and consume_tap(event.position):
 			get_viewport().set_input_as_handled()
@@ -149,13 +152,16 @@ func _build() -> void:
 	_button.focus_mode = Control.FOCUS_NONE
 	_button.pressed.connect(_toggle)
 	_layer.add_child(_button)
+	PortTheme.apply(_button)                 # the game's fonts
 	_popup = Label.new()
 	_popup.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_popup.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(_popup)
+	PortTheme.apply(_popup)
 	_panel = PanelContainer.new()
 	_layer.add_child(_panel)
+	PortTheme.apply(_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 8)
 	_panel.add_child(box)
@@ -338,7 +344,7 @@ func _style() -> void:
 	_entry.add_theme_stylebox_override(&"focus", field)
 	for c in [_button, _popup, _log, _entry] + _layer.find_children("*", "Label", true, false) \
 			+ _layer.find_children("*", "Button", true, false):
-		c.add_theme_font_size_override(&"font_size", 22)
+		c.add_theme_font_size_override(&"font_size", 24)
 	_popup.add_theme_color_override(&"font_shadow_color", Color.BLACK)
 	_popup.add_theme_constant_override(&"shadow_offset_x", 2)
 	_popup.add_theme_constant_override(&"shadow_offset_y", 2)

@@ -146,10 +146,26 @@ are online-only; keep off at first).
 
 - S24 Ultra on Wi-Fi: phone hosting, PC guest dropped: seat held, reconnected at once, play went on at 60 fps on the
   phone. PC hosting, phone guest dropped: reconnected after 0.1 s, play went on at 60 fps.
-- Found: a host that quit left its players reconnecting for 20 s, and a guest that quit was held 20 s. Causes: quitting
-  never calls the peer's close() (Godot releases it at shutdown), ENet tore the connection down before the goodbye left,
-  and a joiner's ENet peer throws away packets that arrive with the disconnect (client mode calls close()). Fixes in
-  `SteamMultiplayerPeer`: goodbye also on NOTIFICATION_PREDELETE, a 60 ms linger with one more poll after it, and
-  disconnects handled after the packets of the same poll. PC checks: host quits -> "the host closed the lobby" at once;
+- Found: a host that quit left its players reconnecting for 20 s, and a guest that quit was held 20 s. Causes: ENet tore the
+  connection down before the goodbye left (the game's own shutdown does call close()), and a joiner's ENet peer throws
+  away packets that arrive with the disconnect (client mode calls close()). Fixes in `SteamMultiplayerPeer`: a 60 ms
+  linger with one more poll after the goodbye, and disconnects handled after the packets of the same poll. (A goodbye
+  on NOTIFICATION_PREDELETE was tried and removed: a script cannot call its methods there.) PC checks: host quits -> "the host closed the lobby" at once;
   guest quits -> no seat held; drop and reconnect still work.
 - Not done: the internet-path drop with the phone, and a headset in the mic picker on the phone.
+
+## Short room codes, a code box, the game's fonts (2026-12-03, as in the Buckshot port)
+
+- `src/net/lobby_code.gd` (from the Buckshot port): the 18-digit lobby ID as 12 Crockford base32 characters in groups
+  of four (7K3Q-M9XD-2PHT); case and dashes do not matter, O reads as 0 and I/L as 1; the 18 digits still work. The
+  number itself is unchanged (it also keys the internet room). The user asked for base62 "the same way as Buckshot";
+  Buckshot uses base32 on purpose (base62 would be case-sensitive), so base32 it is.
+- Lobby: "ROOM CODE  XXXX-XXXX-XXXX" above LEAVE / COPY ROOM ID / INVITE (join_menu.gd `_hook_lobby`); COPY ROOM ID
+  and INVITE copy the short code (the game's digits are replaced 0.2 s later).
+- JOIN A GAME: a box to type the code and a JOIN button, next to the list and "join with copied code". Its boxes are
+  passed through the touch view (PortChat now routes taps on registered boxes also while the chat is hidden).
+- Fonts: our boxes use the game's own fonts at runtime (`src/ui/port_theme.gd`: Terminal F4 for buttons and text
+  fields, White Rabbit for other text, as in the game's lobby theme).
+- Tests: PC guest typed the code in lower case and joined over the internet room; COPY ROOM ID left the short code on
+  the clipboard; pictures of the lobby and join screen checked. Phone (0.1.0-test2): the user typed the PC's code,
+  joined, chatted.

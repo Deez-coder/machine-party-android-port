@@ -24,4 +24,4 @@ set "TARGET=template_debug"
 if /i "%1"=="release" set "TARGET=template_release"
 python -m SCons platform=android target=%TARGET% arch=arm64 disable_path_overrides=no swappy=no -j6 || exit /b 1
 cd platform\android\java
-call .\gradlew.bat generateGodotTemplates -Pexport_package_name=io.github.deezcoder.partyport -Pexport_version_name=0.1.0-test1 -Pexport_version_code=1 || exit /b 1
+call .\gradlew.bat generateGodotTemplates -Pexport_package_name=io.github.deezcoder.partyport -Pexport_version_name=0.1.0-test2 -Pexport_version_code=1 || exit /b 1

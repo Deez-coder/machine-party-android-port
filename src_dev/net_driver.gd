@@ -7,6 +7,7 @@
 ##           --net-timeout=240.
 ##           --net-chat: send a chat line every 8 s while in a lobby and count the lines from the others.
 ##           --net-shot: save a picture of the window with every report (user://net_shot_<role>_<t>.png).
+##           --net-type-code: a joiner joins through the JOIN A GAME menu, typing the short room code into its box.
 ##           --net-drop=S: a joiner drops its connection S seconds into the first minigame (no goodbye) and reconnects.
 ##           --net-drop-block=S: with --net-drop, reconnecting is held off S seconds (over 20: the seat expires).
 ##           --net-mic-on: switch the real microphone on as soon as a lobby is joined.
@@ -130,6 +131,18 @@ func _leave_menu(menu: Node) -> void:
 		var id := _lobby_to_join()
 		if id <= 0:
 			return
+		if args.has("net-type-code"):
+			# The player's way: the JOIN A GAME menu, the code typed into its box (lower case: case must not matter).
+			phase = "lobby"
+			var jm := get_node(^"/root/PortJoinMenu")
+			jm.open(menu)
+			var code: String = load("res://port/net/lobby_code.gd").encode(id).to_lower()
+			jm._entry.text = code
+			print("[net] typing the room code %s" % code)
+			await get_tree().create_timer(1.0).timeout
+			get_viewport().get_texture().get_image().save_png("user://net_shot_joinmenu.png")
+			jm._join_typed()
+			return
 		GameManager.join_lobby_id = id
 		GameManager.host_game = false
 		GameManager.custom_game = false
@@ -168,7 +181,17 @@ func _lobby_to_join() -> int:
 	return int(l)
 
 
+var _copy_checked := false
+
+
 func _host_lobby(scene: Node) -> void:
+	if args.has("net-copy-check") and not _copy_checked and t > 8.0:
+		_copy_checked = true
+		var h := _find_script(scene, "/lobby_handler.gd")
+		if h and h.get("copy_lobby_id_button"):
+			h.copy_lobby_id_button.pressed.emit()
+			await get_tree().create_timer(0.6).timeout
+			print("[net] clipboard after COPY ROOM ID: %s" % DisplayServer.clipboard_get())
 	var nm := get_node(^"/root/NetworkManager")
 	if nm.active_backend == null:
 		return

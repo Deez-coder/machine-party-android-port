@@ -223,4 +223,6 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   driver; checked: no game files, no personal strings; installed on the S24, refresh and start fine) with tester notes
   `.work/share/HOW-TO-TEST.txt`. Version name 0.1.0-test1 (engine/build_android.bat), code 1. The official release
   needs the release template and the user's own key; testers then uninstall the test build first.
+- Short room codes (base32 as in the Buckshot port), the code shown in the lobby, a code box in JOIN A GAME, the game's
+  fonts in our boxes; checked on PC and phone. Test build now `.work/share/PartyPort-0.1.0-test2.apk`.
 
