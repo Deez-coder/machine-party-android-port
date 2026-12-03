@@ -233,12 +233,11 @@ public class LauncherActivity extends KitActivity {
 
         LinearLayout rep = card();
         rep.addView(header("Something went wrong?"));
-        rep.addView(text("Export logs saves the game's logs, your settings and your phone's model into a zip in Downloads "
-                + "and opens the share menu. Send it with what happened (which minigame, how many players, Wi-Fi or "
+        rep.addView(text("Export logs asks where to save a zip with the game's logs, your settings and your phone's model. Send it with what happened (which minigame, how many players, Wi-Fi or "
                 + "mobile data). It contains no game files.", 12, DIM, false));
         rep.addView(space(8));
         Button export = button("Export logs", CARD2);
-        export.setOnClickListener(v -> { toast("Collecting the logs..."); LogExport.run(this); });
+        export.setOnClickListener(v -> LogExport.run(this));
         rep.addView(export, fullWidth(44));
         content.addView(rep);
     }
@@ -250,6 +249,10 @@ public class LauncherActivity extends KitActivity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == LogExport.REQ_SAVE) {
+            if (res == RESULT_OK && data != null && data.getData() != null) LogExport.save(this, data.getData());
+            return;
+        }
         if (req != REQ_GAME_FILE || res != RESULT_OK || data == null || data.getData() == null) return;
         statusFile.delete();
         Converter.start(this, data.getData(), gamePck, statusFile);
@@ -388,7 +391,7 @@ public class LauncherActivity extends KitActivity {
                 {"temperature", "TEMP", "on", "Battery temperature, and whether Android is slowing the phone down to cool it."},
                 {"battery", "BATT", "off", "Battery level."}};
         for (String[] l : lines) ov.addView(toggle(g, "perf_" + l[0], l[1], "on", "off", l[2], l[3]));
-
+        content.addView(ov);
 
         LinearLayout adv = card();
         adv.addView(header("Advanced"));
@@ -456,11 +459,11 @@ public class LauncherActivity extends KitActivity {
 
         LinearLayout rep = card();
         rep.addView(header("Report a problem"));
-        rep.addView(text("Saves the game's logs, your settings and your phone's model into one zip file in Downloads, "
-                + "then opens the share menu so you can send it with your report. It contains no game files.", 13, DIM, false));
+        rep.addView(text("Asks where to save one zip file with the game's logs, your settings and your phone's model, "
+                + "so you can send it with your report. It contains no game files.", 13, DIM, false));
         rep.addView(space(10));
         Button export = button("Export logs", CARD2);
-        export.setOnClickListener(v -> { toast("Collecting the logs..."); LogExport.run(this); });
+        export.setOnClickListener(v -> LogExport.run(this));
         rep.addView(export, fullWidth(48));
         content.addView(rep);
 

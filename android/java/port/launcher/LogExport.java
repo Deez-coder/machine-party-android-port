@@ -5,16 +5,13 @@
  * lets an app read its own lines: the launcher's and the game process's), the
  * settings (config/*.ini), the conversion status, and the phone's model, Android version and app version. No game
  * files, no passwords or accounts. It may contain the names shown in local multiplayer.
- * The zip is saved to Downloads (Android 10+; older versions: the app's own folder) and the share menu opens, so the
- * player can send it where they report the problem. Nothing is sent anywhere by the app itself. */
+ * Android's save dialog asks where to put the zip; it is written only there. Nothing is sent anywhere by the app. */
 package port.launcher;
 
 import android.app.Activity;
-import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
-import android.provider.MediaStore;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -36,15 +33,32 @@ final class LogExport {
     static final int MAX_FILE = 8 * 1024 * 1024;        /* per file in the zip */
     static final int MAX_TELEMETRY_FILES = 5;           /* the newest performance logs */
 
-    /* Builds the zip on a background thread, then saves and shares it on the UI thread. */
+    static final int REQ_SAVE = 7;
+
+    /* Asks the player where to save the zip (Android's save dialog); LauncherActivity hands the answer to save(). */
     static void run(Activity a) {
+        String name = "PartyPort-logs-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(new Date()) + ".zip";
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip").putExtra(Intent.EXTRA_TITLE, name);
+        try {
+            a.startActivityForResult(i, REQ_SAVE);
+        } catch (Exception e) {
+            ((KitActivity) a).toast("This phone has no save dialog: " + e.getMessage());
+        }
+    }
+
+    /* Builds the zip on a background thread straight into the file the player picked. */
+    static void save(Activity a, Uri uri) {
+        ((KitActivity) a).toast("Collecting the logs...");
         new Thread(() -> {
-            String name = "PartyPort-logs-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(new Date()) + ".zip";
             try {
-                File zip = new File(a.getCacheDir(), name);
+                File zip = new File(a.getCacheDir(), "logs.zip");
                 build(a, zip);
-                Uri uri = save(a, zip, name);
-                a.runOnUiThread(() -> share(a, uri, name));
+                try (OutputStream o = a.getContentResolver().openOutputStream(uri); InputStream in = new FileInputStream(zip)) {
+                    o.write(KitActivity.readAll(in));
+                }
+                zip.delete();
+                a.runOnUiThread(() -> ((KitActivity) a).toast("Logs saved. Send that file with your report."));
             } catch (Exception e) {
                 a.runOnUiThread(() -> ((KitActivity) a).toast("Could not export the logs: " + e.getMessage()));
             }
@@ -120,42 +134,5 @@ final class LogExport {
         z.putNextEntry(new ZipEntry(name));
         z.write(data);
         z.closeEntry();
-    }
-
-    /* Android 10+: into Downloads (no permission needed). Older: stays in the app's own folder. */
-    static Uri save(Activity a, File zip, String name) throws Exception {
-        if (Build.VERSION.SDK_INT >= 29) {
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-            v.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download");
-            Uri uri = a.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (uri == null) throw new java.io.IOException("Downloads is not available");
-            try (OutputStream o = a.getContentResolver().openOutputStream(uri); InputStream in = new FileInputStream(zip)) {
-                o.write(KitActivity.readAll(in));
-            }
-            zip.delete();
-            return uri;
-        }
-        File dst = new File(a.getExternalFilesDir(null), name);
-        try (InputStream in = new FileInputStream(zip); OutputStream o = new java.io.FileOutputStream(dst)) {
-            o.write(KitActivity.readAll(in));
-        }
-        zip.delete();
-        return null;
-    }
-
-    static void share(Activity a, Uri uri, String name) {
-        KitActivity k = (KitActivity) a;
-        if (uri == null) {
-            k.toast("Saved as " + name + " in Android/data/" + a.getPackageName() + "/files.");
-            return;
-        }
-        k.toast("Saved to Downloads: " + name);
-        Intent send = new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            a.startActivity(Intent.createChooser(send, "Send the logs"));
-        } catch (Exception ignored) { }
     }
 }

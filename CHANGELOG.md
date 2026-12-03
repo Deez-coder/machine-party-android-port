@@ -162,8 +162,9 @@ docs/PERFORMANCE.md 2b.
   *Why:* testers' request (a Snapdragon 680 felt smooth but couldn't say whether it held 60).
 - **Performance line in the log** every 30 s, overlay on or off (`[port] perf:`: fps, 1% low, slowest frame, draw
   calls, video memory, the render settings in use, temperature). *Why:* exported logs then show how a game ran.
-- **Export logs on the Game page** too (it was only under About), and the zip's info.txt names the chip. *Why:*
-  easier for players to find when reporting a bug.
+- **Export logs on the Game page** too (it was only under About), and the zip's info.txt names the chip. It now opens
+  only Android's save dialog and writes the zip where the player picks (it used to save to Downloads and also open the
+  share menu). *Why:* easier to find when reporting a bug; the user wanted one place, chosen by the player.
 
 ### Fixes
 - **Online games showed the menu's touch buttons in minigames** (`src/input/port_input.gd`): only local games' minigames

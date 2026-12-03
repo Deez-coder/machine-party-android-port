@@ -236,3 +236,6 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   triggers in a PC sniper game.
 - Added the performance overlay (per-line toggles in the launcher, Afterburner-style list), a 30 s perf line in the log,
   and Export logs on the Game page. PC check: overlay, ping 5 ms between two copies.
+- Phone (S24 Ultra, test3): overlay on and per-line toggles in the launcher (first build forgot to add the card to the
+  page; fixed), perf line in the log with battery 30.3 °C, no throttling, chip QTI SM8650, 60 fps / 1% low 60. Export
+  logs now uses only the save dialog; checked by the user.
