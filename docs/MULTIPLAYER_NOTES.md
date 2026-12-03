@@ -169,3 +169,14 @@ are online-only; keep off at first).
 - Tests: PC guest typed the code in lower case and joined over the internet room; COPY ROOM ID left the short code on
   the clipboard; pictures of the lobby and join screen checked. Phone (0.1.0-test2): the user typed the PC's code,
   joined, chatted.
+
+## Tester session (0.1.0-test2, 2026-12-03)
+- The user and a friend (Snapdragon 680) played online together: ran "pretty much perfectly", smooth on the 680.
+- Online minigames showed the menu's touch buttons (port_input only knew local games); fixed in test3.
+- The friend's first sniper turn (duck_hunt) showed the other player's view. The game makes the sniper camera current
+  only in `set_player_presence`, sent by the host right after spawning the sniper; if it never runs on the sniper's
+  copy, Godot falls back to another camera in the scene (the duck's). Not reproduced; spawn is sent before the RPC on
+  the same reliable channel, so the order should hold. Safety net in test3: `src/compat/game_fixes.gd` (logs
+  "[port] fix:"). Look for that line in testers' logs.
+- test3 adds a ping line to the performance overlay (unreliable RPC on /root/PortPerf, host <-> each player).
+

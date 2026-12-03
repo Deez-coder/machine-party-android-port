@@ -11,11 +11,11 @@ Every behaviour change to the game is also listed, with its reason, in [CHANGELO
 | 1. Audit | Done | [AUDIT.md](AUDIT.md). No game-script patches expected. |
 | 2. Desktop proof of concept | Done, except real controllers (deferred by the user, 2026-11-27; to be done before Phase 7) | Game boots and plays local mode on stock 4.5.2 / 4.6.3 / 4.7.2 with our Steam stub and no GDExtensions. 4.6 T-pose fixed; all 16 minigames look the same on 4.5.2 and 4.6.3. Engine numbers corrected ([PERFORMANCE.md](PERFORMANCE.md)): 4.6.3's lead is small and its GPU time higher, to be settled on the phone. Open: crash on quit, real controllers, Android build. |
 | 2b. Manual Android test build | Done (virtual controllers) | Runs on the Galaxy S24 Ultra (official templates, data embedded in a local-only test APK, Mobile renderer, ETC2 textures). Plays local mode; looks like the PC minus SSAO. Engine A/B done: 4.6.3 confirmed. GPU saturated: 4P shared ~35 fps, 4P split 12-15 fps. Open: real controllers on PC and phone. |
-| 3. Platform stubbing | Not started | |
-| 4. Input | Not started | |
+| 3. Platform stubbing | Done | Steam stub (`src/platform/steam_stub.gd`), achievements kept on the device, our own `SteamMultiplayerPeer`; the game never talks to Steam. |
+| 4. Input | Done, except real controllers on the phone | Touch controllers (1-2 players, only the buttons each screen/minigame uses, online too since test3), haptics, Back = pause. See [INPUT.md](INPUT.md). |
 | 5. Rendering and performance | Done (2026-12-01) | S24 Ultra, Medium: every minigame 60 fps (15-16 fps as made in the worst scenes); Low brings every heavy minigame to weak-phone range (Knife at the Office since the shared split-screen shadows, 2026-12-02). Hidden-view skipping, own engine with shadow budget, adaptive quality (shadow refresh, then resolution), LOD, presets. No shader stutter. Open: real weaker-phone test, preset auto-detect (Phase 6 launcher). See [PERFORMANCE.md](PERFORMANCE.md) 2c-2i. |
-| 6. Launcher | In progress (2026-12-02) | Party Port (`io.github.deezcoder.partyport`): launcher pages, on-device setup (Converter + libpartyconvert), engine patch 0016, `tools/package_apk.py`, app icon. Built, not yet tried on the phone (phone lent out). See [LAUNCHER.md](LAUNCHER.md). Then: real network play (LAN / direct, never Steam). |
-| 7. Verification | Not started | |
+| 6. Launcher and multiplayer | Done; tester build 0.1.0-test3 (2026-12-03) | Party Port launcher (on-device setup ~3 s, settings pages, performance overlay toggles, Export logs), online play (LAN, internet over WebRTC with short room codes, chat, voice, 20 s reconnect hold). Played by two testers online. See [LAUNCHER.md](LAUNCHER.md), [MULTIPLAYER_NOTES.md](MULTIPLAYER_NOTES.md). |
+| 7. Verification and release | Next | Waiting on test3 results from the testers. Then: release template + the user's own key, README with the legal texts and credits (mic icon permission), CI with dummy data, history audit, push (ask first). |
 
 ## Decisions
 
