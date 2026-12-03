@@ -239,3 +239,10 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Phone (S24 Ultra, test3): overlay on and per-line toggles in the launcher (first build forgot to add the card to the
   page; fixed), perf line in the log with battery 30.3 °C, no throttling, chip QTI SM8650, 60 fps / 1% low 60. Export
   logs now uses only the save dialog; checked by the user.
+
+### 2026-12-03 (tester who cannot connect)
+- A tester on a Huawei ANG-LX1 (Android 10) cannot connect online here or in the Buckshot port. His logs show the game
+  stopping a few seconds after joining, inside the WebRTC calls (details in MULTIPLAYER_NOTES.md), not a carrier block.
+  Added log lines before each WebRTC call and the STUN results; PC pair test over the room passes. Build 0.1.0-test4
+  for his next log. Tester logs go in `logs/` (ignored by git: they hold players' names).
+

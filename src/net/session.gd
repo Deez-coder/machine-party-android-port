@@ -197,7 +197,9 @@ func host_lobby(limit: int) -> void:
 		_announce.set_broadcast_enabled(true)
 		_announce_timer = 0.0
 	if online_available and not _no_room:
+		_step("multiplayer peer (host)")
 		_rtc_server = WebRTCMultiplayerPeer.new()
+		_step("create_server")
 		_rtc_server.create_server()
 		_resolve_stun()
 		_start_room(lobby_id)
@@ -554,10 +556,18 @@ func _stop_room() -> void:
 
 
 func _new_pc() -> WebRTCPeerConnection:
+	_step("new connection object")
 	var pc := WebRTCPeerConnection.new()
 	var urls := _stun_urls()
+	_step("initialize (STUN %s)" % [urls])
 	pc.initialize({"iceServers": [{"urls": urls}] if not urls.is_empty() else []})
 	return pc
+
+
+## One line before each call into the WebRTC library: a tester's game froze inside one of them (Huawei, Android 10);
+## the log is flushed per line, so the last line names the call that hung.
+static func _step(what: String) -> void:
+	print("[port] webrtc: %s" % what)
 
 
 func _close_client_rtc() -> void:
@@ -580,12 +590,17 @@ func _poll_room_join() -> void:
 	if _rtc_client == null:
 		_rtc_pid = client_vid if _rejoining else randi_range(2, 0x7FFFFFFF)
 		client_vid = _rtc_pid
+		print("[port] room: starting the connection (%d room servers, STUN %d)" % [_room.connected_count(), _stun_urls().size()])
+		_step("multiplayer peer")
 		_rtc_client = WebRTCMultiplayerPeer.new()
+		_step("create_client")
 		_rtc_client.create_client(_rtc_pid)
 		_rtc_pc = _new_pc()
 		var pc := _rtc_pc
 		pc.session_description_created.connect(func(type: String, sdp: String) -> void:
+			_step("%s made, set_local_description" % type)
 			pc.set_local_description(type, sdp)
+			_step("local description set")
 			if type == "offer":
 				_offer = {"t": "sdp", "type": "offer", "sdp": _strip_host_candidates(sdp), "pid": _rtc_pid,
 						"ver": game_version(), "re": _rejoining}
@@ -594,8 +609,11 @@ func _poll_room_join() -> void:
 		pc.ice_candidate_created.connect(func(media: String, index: int, cand: String) -> void:
 			if " typ host" not in cand and _room:
 				_room.send(_host_sid, {"t": "cand", "media": media, "index": index, "name": cand}))
+		_step("add_peer")
 		_rtc_client.add_peer(pc, 1)
+		_step("create_offer")
 		pc.create_offer()
+		_step("create_offer returned")
 		if _rejoining:
 			_reconnect_peer = _rtc_client     # SteamMultiplayerPeer takes it and polls it
 		print("[port] room: asking the host to connect (%d room servers, STUN %d)" % [_room.connected_count(), _stun_urls().size()])
@@ -636,18 +654,24 @@ func _on_room(from: String, m: Dictionary) -> void:
 				if _host_pcs[sid].pid == pid:
 					_host_pcs[sid].pc.close()
 					_host_pcs.erase(sid)
+			print("[port] room: a player asks to connect (STUN %d)" % _stun_urls().size())
 			var pc := _new_pc()
 			pc.session_description_created.connect(func(type: String, sdp: String) -> void:
+				_step("%s made, set_local_description" % type)
 				pc.set_local_description(type, sdp)
+				_step("local description set")
 				if _room:
 					_room.send(from, {"t": "sdp", "type": type, "sdp": _strip_host_candidates(sdp)}))
 			pc.ice_candidate_created.connect(func(media: String, index: int, cand: String) -> void:
 				if " typ host" not in cand and _room:
 					_room.send(from, {"t": "cand", "media": media, "index": index, "name": cand}))
+			_step("add_peer")
 			if _rtc_server.add_peer(pc, pid) != OK:
 				return
 			_host_pcs[from] = {"pc": pc, "pid": pid}
+			_step("set_remote_description (offer)")
 			pc.set_remote_description("offer", str(m.get("sdp", "")))
+			_step("set_remote_description returned")
 			print("[port] room: a player is connecting over the internet")
 			return
 		if t == "cand":
@@ -658,7 +682,10 @@ func _on_room(from: String, m: Dictionary) -> void:
 	if _host_sid == "":
 		if t == "sdp" and str(m.get("type", "")) == "answer":
 			_host_sid = from
+			print("[port] room: the host answered")
+			_step("set_remote_description (answer)")
 			_rtc_pc.set_remote_description("answer", str(m.get("sdp", "")))
+			_step("set_remote_description returned")
 		return
 	if from == _host_sid and t == "cand":
 		_rtc_pc.add_ice_candidate(str(m.get("media", "")), int(m.get("index", 0)), str(m.get("name", "")))
@@ -748,6 +775,7 @@ func _poll_stun() -> void:
 			e.ip = str(IP.get_resolve_item_address(e.rid))
 		e.state = 1 if e.ip != "" else 2
 		IP.erase_resolve_item(e.rid)
+		print("[port] STUN server %s: %s" % [e.host, ("found " + e.ip) if e.state == 1 else "could not be looked up"])
 
 
 func _stun_done() -> bool:

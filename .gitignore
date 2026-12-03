@@ -41,3 +41,6 @@ engine/godot*/
 # Python caches
 __pycache__/
 *.pyc
+
+# Tester log exports (players' names, device details)
+/logs/

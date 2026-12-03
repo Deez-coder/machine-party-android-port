@@ -180,3 +180,17 @@ are online-only; keep off at first).
   "[port] fix:"). Look for that line in testers' logs.
 - test3 adds a ping line to the performance overlay (unreliable RPC on /root/PortPerf, host <-> each player).
 
+## A phone that freezes when connecting (tester logs, 2026-12-03)
+
+- Tester on a Huawei ANG-LX1 (nova, Kirin 820E, Mali-G57, Android 10, test3), who also never connected in the Buckshot
+  port. Logs: `logs/` (not in git). All 5 sessions: joins by code, room code shown, 1-4 of the 5 meeting servers
+  connect, then the log ends. Missing: "room: asking the host to connect" (2.5-6 s after joining), the 30 s "lobby not
+  found", and "unreachable" for the brokers still connecting (10 s). The log is flushed per line, so the game stopped
+  within seconds of joining: inside the WebRTC calls (create the peer, initialize, add_peer, create_offer). Not the
+  carrier: a blocked network would leave the game running and log the failed connection.
+- Same picture in his Buckshot 1.0.3 logs, which led to the background STUN lookup (Buckshot 1.0.4); Party Port has
+  that, so something else in the WebRTC library hangs on this phone.
+- Added "[port] STUN server ...: found/could not be looked up" and "[port] webrtc: <call>" before each WebRTC call
+  (joiner and host). PC pair test over the room: all lines in order, joined and played. Next: his log with these lines;
+  ask whether the lobby screen freezes completely.
+

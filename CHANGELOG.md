@@ -175,6 +175,12 @@ docs/PERFORMANCE.md 2b.
   when the host's setup message for the sniper runs on that player's copy; if it is still missing 3 s after the sniper
   appears, the game's own setup runs locally, and if another camera is shown the sniper camera is made current again.
   Logs "[port] fix:" when it acts (never in normal PC tests). Cause not proven (no log from that game).
+- **WebRTC steps in the log** (`src/net/session.gd`): whether each STUN server was found, and one line
+  ("[port] webrtc: ...") before each call into the WebRTC library, on the joiner and the host. *Why:* a tester's phone
+  (Huawei ANG-LX1, Kirin 820E, Android 10) never connects online, here and in the Buckshot port: his log stops a few
+  seconds after joining, with no "asking the host to connect", no 30 s "lobby not found" and no broker timeouts, so the
+  whole game stops inside the WebRTC calls, even with the STUN servers looked up in the background. The log is flushed
+  per line, so his next log names the call that hangs.
 - **Launcher setup ran out of memory on phones** (`Converter.java`): converted textures were kept until the end of the
   setup; each is now released once written. Found on the first phone run (stopped at 492 of 553 textures).
 
