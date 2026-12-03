@@ -92,3 +92,6 @@ are online-only; keep off at first).
 - Test flags (`src_dev/net_driver.gd`): `--net-chat` (a line every 8 s, counts the others' lines), `--net-voice` (test
   tone instead of the mic), `--net-shot` (window pictures). Two PC copies on the local network: chat lines arrive both
   ways, about 1,800-2,500 voice frames received each way with none late; the talking line no longer covers the popup.
+- Real microphone (2026-12-03): S24 Ultra hosting, PC joining. The user tapped the mic: Android asked, permission
+  granted, mic at 44.1 kHz; the PC received the speech (the gate opened and closed with the talking, none late);
+  the mic switched off and on again by tap; a chat line typed on the phone reached the PC.

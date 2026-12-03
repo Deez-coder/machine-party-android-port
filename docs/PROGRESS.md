@@ -214,6 +214,6 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Local network play, then internet play over WebRTC (the Buckshot port's room system), then the Buckshot-style launcher
   layout, then text and voice chat from the Buckshot port's newest release. Details and tests: docs/MULTIPLAYER_NOTES.md.
 - Chat and voice checked on two PC copies and S24 Ultra hosting + PC joining (test tone, not the real microphone):
-  lines both ways, voice frames none late, phone at 60 fps. Still to do by hand: the real microphone on the phone (the
-  permission prompt needs a tap), an internet test from mobile data.
+  lines both ways, voice frames none late, phone at 60 fps. Then the real microphone by hand: permission prompt, speech
+  received on the PC, mic toggled by tap, a chat line typed on the phone. Still to do: an internet test from mobile data.
 
