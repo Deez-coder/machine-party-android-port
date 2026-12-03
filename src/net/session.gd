@@ -91,6 +91,10 @@ var _offer := {}
 var _offer_at := 0.0
 var _via_room := false             # this client's connection is the WebRTC one
 var _stun := {}
+var client_vid := 0                # joiner: our player id for SteamMultiplayerPeer (kept across reconnects)
+var _rejoining := false            # joiner: the connection to the host dropped, a new one is being made
+var _reconnect_peer: MultiplayerPeer
+var _block_reconnect_until := 0.0  # dev (--net-drop-block): reconnects are not offered until then
 var _stun_started := -1.0
 
 
@@ -253,6 +257,7 @@ func _finish_join(id: int, info: Dictionary) -> void:
 		lobby_joined.emit(id, ENTER_FULL)
 		return
 	_target = {"ip": info.ip, "port": info.port}
+	client_vid = randi_range(2, 0x7FFFFFFF)
 	_via_room = false
 	_close_client_rtc()
 	_stop_room()
@@ -291,6 +296,8 @@ func leave_lobby() -> void:
 		_rtc_server = null
 	_via_room = false
 	_rtc_client = null
+	_rejoining = false
+	_reconnect_peer = null
 	_target = {}
 	lobby_id = 0
 	owner_id = 0
@@ -566,12 +573,13 @@ func _close_client_rtc() -> void:
 ## Joining: after LAN_FIRST without an answer on the local network, one WebRTC connection to the host (peer 1),
 ## offered to the room; resent until the host answers.
 func _poll_room_join() -> void:
-	if is_host or _joining == 0 or _room == null or _room.connected_count() == 0 or not _stun_done():
+	if is_host or (_joining == 0 and not _rejoining) or _room == null or _room.connected_count() == 0 or not _stun_done():
 		return
 	if _now() - _join_started < LAN_FIRST:
 		return
 	if _rtc_client == null:
-		_rtc_pid = randi_range(2, 0x7FFFFFFF)
+		_rtc_pid = client_vid if _rejoining else randi_range(2, 0x7FFFFFFF)
+		client_vid = _rtc_pid
 		_rtc_client = WebRTCMultiplayerPeer.new()
 		_rtc_client.create_client(_rtc_pid)
 		_rtc_pc = _new_pc()
@@ -580,7 +588,7 @@ func _poll_room_join() -> void:
 			pc.set_local_description(type, sdp)
 			if type == "offer":
 				_offer = {"t": "sdp", "type": "offer", "sdp": _strip_host_candidates(sdp), "pid": _rtc_pid,
-						"ver": game_version()}
+						"ver": game_version(), "re": _rejoining}
 				_offer_at = _now()
 				_room.send("", _offer))
 		pc.ice_candidate_created.connect(func(media: String, index: int, cand: String) -> void:
@@ -588,6 +596,8 @@ func _poll_room_join() -> void:
 				_room.send(_host_sid, {"t": "cand", "media": media, "index": index, "name": cand}))
 		_rtc_client.add_peer(pc, 1)
 		pc.create_offer()
+		if _rejoining:
+			_reconnect_peer = _rtc_client     # SteamMultiplayerPeer takes it and polls it
 		print("[port] room: asking the host to connect (%d room servers, STUN %d)" % [_room.connected_count(), _stun_urls().size()])
 		return
 	if _host_sid == "" and not _offer.is_empty() and _now() - _offer_at > OFFER_RETRY:
@@ -612,13 +622,20 @@ func _on_room(from: String, m: Dictionary) -> void:
 	var t := str(m.get("t", ""))
 	if is_host:
 		if not _host_pcs.has(from):
-			if t != "sdp" or str(m.get("type", "")) != "offer" or _rtc_server == null or not joinable:
+			var re := bool(m.get("re", false))    # a player of this lobby coming back after a drop
+			if t != "sdp" or str(m.get("type", "")) != "offer" or _rtc_server == null or not (joinable or re):
 				return
 			if str(m.get("ver", "")) != game_version() or _host_pcs.size() >= MAX_CLIENTS:
 				return
 			var pid := int(m.get("pid", 0))
 			if pid < 2 or pid > 0x7FFFFFFF:
 				return
+			if re and _rtc_server.has_peer(pid):
+				_rtc_server.remove_peer(pid)      # the dead connection (SteamMultiplayerPeer holds the seat)
+			for sid in _host_pcs.keys():
+				if _host_pcs[sid].pid == pid:
+					_host_pcs[sid].pc.close()
+					_host_pcs.erase(sid)
 			var pc := _new_pc()
 			pc.session_description_created.connect(func(type: String, sdp: String) -> void:
 				pc.set_local_description(type, sdp)
@@ -645,6 +662,56 @@ func _on_room(from: String, m: Dictionary) -> void:
 		return
 	if from == _host_sid and t == "cand":
 		_rtc_pc.add_ice_candidate(str(m.get("media", "")), int(m.get("index", 0)), str(m.get("name", "")))
+
+
+# --- reconnecting after a drop (SteamMultiplayerPeer asks; see its header) ---------------------------------------------
+## A new connection to the same host, the same way as before: the host's address on the local network, or a new WebRTC
+## offer through the room (with our player id, marked as a reconnect).
+func start_reconnect() -> void:
+	if is_host or lobby_id == 0:
+		return
+	if _via_room:
+		if _rejoining and _room:
+			return                            # the offer is still being resent
+		_rejoining = true
+		_rtc_client = null
+		_rtc_pc = null
+		_host_sid = ""
+		_offer = {}
+		_join_started = _now() - LAN_FIRST
+		_resolve_stun()
+		_start_room(lobby_id)
+		print("[port] reconnecting through the internet room")
+		return
+	_rejoining = true
+	var p := ENetMultiplayerPeer.new()
+	if not _target.is_empty() and p.create_client(_target.ip, _target.port) == OK:
+		_reconnect_peer = p
+		print("[port] reconnecting on the local network")
+
+
+func take_reconnect_peer() -> MultiplayerPeer:
+	if _now() < _block_reconnect_until:
+		return null
+	var p := _reconnect_peer
+	_reconnect_peer = null
+	return p
+
+
+func reconnect_done() -> void:
+	_rejoining = false
+	_reconnect_peer = null
+	if not is_host and _via_room:
+		_stop_room()
+
+
+## Dev: drop the connection to the host as a network failure would (no goodbye); block_seconds keeps reconnects away.
+func debug_drop(block_seconds: float = 0.0) -> void:
+	var p := multiplayer.multiplayer_peer
+	if is_host or not (p is SteamMultiplayerPeer):
+		return
+	_block_reconnect_until = _now() + block_seconds
+	p.debug_drop()
 
 
 static func _strip_host_candidates(sdp: String) -> String:

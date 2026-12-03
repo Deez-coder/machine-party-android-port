@@ -121,3 +121,23 @@ are online-only; keep off at first).
   which lowers its sound quality while active). Our recording uses the voice-communication preset, which follows it.
 - Tests (`--net-mic-cycle`, `--net-mic-on`): PC lists Auto, Steam Streaming Microphone, G06-BT and switches while the
   real mic is on; S24 Ultra lists Auto and Phone microphone (no headset connected) and switches cleanly.
+
+## Reconnecting after a drop (2026-12-03, like the Buckshot port's REJOIN_GRACE)
+
+- Before: short hiccups survived inside ENet/WebRTC's own timeouts; a real drop removed the player at once (the game
+  keeps their score and takes them back if they join again with the code; a host drop sends everyone to the menu).
+- Now `SteamMultiplayerPeer` holds a dropped player's seat for 20 s while their game reconnects by itself, and the game
+  does not notice. Players have their own ids that survive a new connection (the joiner picks one, the same as its
+  WebRTC peer id, plus a secret); every packet has a leading byte (0 game data, 1 control: hello / welcome / bye).
+  While a seat is held, reliable packets for it are kept and sent after the reconnect (unreliable dropped); the joiner
+  keeps its own the same way. Packets on their way when the connection died are lost (as in the Buckshot port).
+- PortNet reconnects the way the player joined: the host's address on the local network (a new try every 3 s), or a new
+  WebRTC offer through the room with the same peer id marked "re" (the host replaces the dead connection and accepts it
+  even once the lobby is no longer joinable). "bye" = leaving on purpose (no hold); a host's bye ends the joiner's game.
+- Dev flags: `--net-drop=S` (a joiner drops without a goodbye S seconds into the first minigame), `--net-drop-block=S`.
+- PC tests: local network (reconnected at once, 8 held messages, play and chat went on); internet room (reconnected
+  after 1.0 s, 132 held messages, play went on); reconnect held off 25 s (the host dropped the seat after 20 s and played
+  on, the joiner went back to the menu). No new errors after the reconnects. Phone run still to do (it was on mobile
+  data, where the direct connection does not form).
+- Not covered: the host dropping (its players reconnect to it for 20 s, but a host that loses its network for longer
+  ends the game); a joiner quitting without a goodbye (app killed) is held 20 s before the game hears it left.

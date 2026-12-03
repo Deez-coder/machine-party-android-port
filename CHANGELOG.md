@@ -131,6 +131,9 @@ docs/PERFORMANCE.md 2b.
   permissions. *Why:* real multiplayer without Steam or any official service.
 - **Internet play**: WebRTC peer to peer (webrtc-native 1.2.2, MIT) with encrypted room signalling over public MQTT
   brokers (`src/net/room_signal.gd`), the Buckshot port's system. Local addresses are never sent; no relay server.
+- **Reconnecting after a drop** (`src/platform/steam_multiplayer_peer.gd`, `src/net/session.gd`): a dropped player's seat
+  is held for 20 s while their game reconnects by itself (local network or internet room); held messages are delivered
+  after. *Why:* Wi-Fi hiccups and phones switching networks, as in the Buckshot port.
 - **ntfy.sh as a backup meeting point** (`src/net/room_signal.gd`): the same sealed messages over HTTPS on port 443.
   *Why:* a mobile network blocked all four MQTT brokers; ntfy.sh stayed reachable. It carries only the setup messages.
 - **Text chat** (`src/net/chat.gd`, autoload PortChat; multiplayer.ini `chat`): a CHAT button in the lobby and during

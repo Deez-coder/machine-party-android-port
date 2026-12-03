@@ -7,6 +7,8 @@
 ##           --net-timeout=240.
 ##           --net-chat: send a chat line every 8 s while in a lobby and count the lines from the others.
 ##           --net-shot: save a picture of the window with every report (user://net_shot_<role>_<t>.png).
+##           --net-drop=S: a joiner drops its connection S seconds into the first minigame (no goodbye) and reconnects.
+##           --net-drop-block=S: with --net-drop, reconnecting is held off S seconds (over 20: the seat expires).
 ##           --net-mic-on: switch the real microphone on as soon as a lobby is joined.
 ##           --net-mic-cycle: open the chat box and press its MIC: picker every 6 s (logs each choice).
 ##           --net-voice: the voice chat sends a test tone (mic on from the start) and logs frames received.
@@ -34,6 +36,7 @@ var _chat_t := 0.0
 var _chat_sent := 0
 var _chat_heard := 0
 var _mic_t := 0.0
+var _dropped := false
 
 
 func _ready() -> void:
@@ -112,6 +115,10 @@ func _process(delta: float) -> void:
 	if file == "game.tscn" or phase == "game":
 		phase = "game"
 		_drive_game(scene, delta)
+	if args.has("net-drop") and not _dropped and play_t >= 0.0 and t - play_t > float(args["net-drop"]):
+		_dropped = true
+		print("[net] dropping the connection now")
+		get_node(^"/root/PortNet").debug_drop(float(args.get("net-drop-block", "0")))
 
 
 func _leave_menu(menu: Node) -> void:
