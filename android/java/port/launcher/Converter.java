@@ -196,6 +196,7 @@ final class Converter implements Runnable {
 
             Map<String, byte[]> ours = new LinkedHashMap<>();
             collectPayload(ctx.getAssets(), PAYLOAD, ours);
+        addExtensionList(ours);
 
             List<Object[]> items = new ArrayList<>();   /* [path, source: Entry | byte[] | Texture] */
             for (Entry e : entries) {
@@ -229,9 +230,10 @@ final class Converter implements Runnable {
                 .getBytes(StandardCharsets.UTF_8);
         Map<String, byte[]> ours = new LinkedHashMap<>();
         collectPayload(ctx.getAssets(), PAYLOAD, ours);
+        addExtensionList(ours);
         List<Object[]> items = new ArrayList<>();
         for (Entry e : entries) {
-            if (e.path.startsWith(RES_PREFIX)) continue;                 /* scripts of the old app version */
+            if (e.path.startsWith(RES_PREFIX) || ours.containsKey(e.path)) continue;   /* the old app version's */
             if (e.path.equals("res://project.binary")) items.add(new Object[]{e.path, pb});
             else if (e.path.equals(CLASS_CACHE)) items.add(new Object[]{e.path, cache});
             else items.add(new Object[]{e.path, e});
@@ -483,6 +485,13 @@ final class Converter implements Runnable {
                 ours.put(RES_PREFIX + p.substring(PAYLOAD.length() + 1), readAll(in));
             }
         }
+    }
+
+    /* Multiplayer: Godot loads the WebRTC GDExtension listed in the game's extension list (its library is in the APK).
+     * Replaces the game's own list (GodotSteam and others, which are removed). */
+    static void addExtensionList(Map<String, byte[]> ours) {
+        String ext = RES_PREFIX + "net/webrtc.gdextension";
+        if (ours.containsKey(ext)) ours.put("res://.godot/extension_list.cfg", (ext + '\n').getBytes(StandardCharsets.UTF_8));
     }
 
     private static void applyOverrides(Ecfg pb, JSONObject o) throws Exception {

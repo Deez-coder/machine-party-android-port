@@ -6,7 +6,7 @@
 ## class list, so the backend runs unchanged; it never talks to Steam.
 ##
 ## The traffic goes over our own connections instead, made by PortNet (src/net/session.gd): ENet on the local
-## network. The peer can hold several connections at once (a host with players on the local network and, later,
+## network, WebRTC over the internet. The peer can hold several connections at once (a host with players on the local network and, later,
 ## players over the internet through WebRTC), each with its own player ids; Godot's SceneMultiplayer above it does
 ## the rest (RPCs, relaying between clients through the host, spawning).
 class_name SteamMultiplayerPeer
@@ -38,6 +38,8 @@ func create_host(_virtual_port: int = 0) -> Error:
 	_uid = 1
 	_status = MultiplayerPeer.CONNECTION_CONNECTED
 	add_connection(p)
+	for extra in net.host_extra_peers():   # players over the internet (WebRTC)
+		add_connection(extra)
 	return OK
 
 

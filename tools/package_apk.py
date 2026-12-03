@@ -37,7 +37,7 @@ RELEASE_TEMPLATE = os.path.join(ROOT, "engine", "godot46", "bin", "android_relea
 TOOLS = os.environ.get("ANDROID_TOOLS", os.path.join(os.path.dirname(ROOT), "buckdroid roulette", ".cache"))
 BUILD_TOOLS = os.path.join(TOOLS, "android", "sdk", "build-tools", "36.1.0")
 TEST_KEY = os.path.join(ROOT, ".cache", "android", "test.keystore")       # tools/make_test_apk.py makes it
-PAYLOAD_EXT = (".gd", ".tscn", ".tres", ".png", ".svg", ".json", ".cfg")   # as tools/build_patched_pck.py collect()
+PAYLOAD_EXT = (".gd", ".tscn", ".tres", ".png", ".svg", ".json", ".cfg", ".gdextension")   # as tools/build_patched_pck.py collect()
 
 
 def cl_blob(args: list[str]) -> bytes:
@@ -144,6 +144,8 @@ def main() -> None:
         unsigned = os.path.join(tmp, "unsigned.apk")
         with zipfile.ZipFile(a.template) as src, zipfile.ZipFile(unsigned, "w") as dst:
             names = src.namelist()
+            if not any("libwebrtc_native.android" in n for n in names):
+                sys.exit("the template has no WebRTC library: copy it to android/jniLibs (see src/net/webrtc.gdextension)")
             if "lib/arm64-v8a/libpartyconvert.so" not in names:
                 sys.exit("the template has no libpartyconvert.so: run native/build_android.bat, then engine/build_android.bat")
             if not any(n.startswith("classes") and b"port/launcher/LauncherActivity" in src.read(n)
@@ -152,6 +154,9 @@ def main() -> None:
             for i in src.infolist():
                 n = i.filename
                 if n.startswith("META-INF/") and n.endswith((".SF", ".RSA", ".MF", ".EC", ".DSA")):
+                    continue
+                # jniLibs holds the WebRTC library for both template types; keep only this one's.
+                if n.startswith("lib/") and "libwebrtc_native." in n and (".template_debug." if a.release else ".template_release.") in n:
                     continue
                 if n == "assets/_cl_" or n.startswith("assets/payload/") or (n.startswith("res/mipmap") and n.endswith(".webp")):
                     continue

@@ -38,6 +38,9 @@ def load_json(*parts):
         return json.load(f)
 
 
+EXTENSION_LIST = "res://.godot/extension_list.cfg"
+
+
 def identify(pck: Pck, versions: dict):
     """Cheap identification by engine version and the md5 of project.binary (the full hash is --full-hash)."""
     pb = pck.by_path.get("res://project.binary")
@@ -78,7 +81,7 @@ def collect(folder: str, prefix: str) -> dict[str, bytes]:
     out = {}
     for base, _, files in os.walk(folder):
         for fn in files:
-            if fn.endswith((".gd", ".tscn", ".tres", ".png", ".svg", ".json", ".cfg")):
+            if fn.endswith((".gd", ".tscn", ".tres", ".png", ".svg", ".json", ".cfg", ".gdextension")):
                 full = os.path.join(base, fn)
                 rel = os.path.relpath(full, folder).replace(os.sep, "/")
                 with open(full, "rb") as f:
@@ -128,6 +131,9 @@ def main():
         print("full PCK hash ok")
 
     ours = collect(SRC, RES_PREFIX)
+    # Multiplayer: Godot loads the WebRTC GDExtension listed here (src/net/webrtc.gdextension; its library is in the
+    # APK, or next to the PC executable). Replaces the game's list (GodotSteam and others, removed above).
+    ours[EXTENSION_LIST] = (RES_PREFIX + "net/webrtc.gdextension" + chr(10)).encode("utf-8")
     autoloads = [(x["name"], x["script"]) for x in autoload_cfg["autoloads"]]
     if a.dev:
         ours.update(collect(SRC_DEV, RES_PREFIX + "dev/"))

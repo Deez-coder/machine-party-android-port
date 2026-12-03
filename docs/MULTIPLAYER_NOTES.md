@@ -54,3 +54,26 @@ are online-only; keep off at first).
   joining. Each time: lobby found by announcement, joined, host started, both reached the first minigame (Exploding
   Collar Race) and saw the other player move; phone at 60 fps. Some "node not found" errors while the slower copy
   loads the minigame (load-order noise in Godot's multiplayer; to compare with the original online game later).
+
+## Step 2: internet play over WebRTC (2026-12-03, the Buckshot port's system)
+
+- Room signalling: `src/net/room_signal.gd`, from the Buckshot port (same author) with Party Port's own key
+  derivation and topics (`partyport-room-v1|<code>`, `partyport/v1/<hash>`). Four public MQTT brokers over wss at
+  once; messages AES-256-CBC + HMAC-SHA-256 with keys from the room code; brokers see a hash, never the code.
+- The host waits in the room for its lobby id; a joiner with a code listens on the local network for 2.5 s first,
+  then sends a WebRTC offer (its chosen peer id 2..2^31-1 and the game version) through the room, resent every 4 s;
+  the host answers, ICE candidates follow through the room, then the game runs over Godot's
+  `WebRTCMultiplayerPeer` (server mode on the host, client on the joiner), added to our SteamMultiplayerPeer next to
+  the ENet server, so local and internet players can share one lobby.
+- Local addresses ("typ host" candidates) are never sent through the room; STUN (Google, Cloudflare) by address,
+  looked up in the background. No relay: two strict carrier NATs cannot connect (as in Buckshot).
+- WebRTC library: webrtc-native 1.2.2 (MIT), the Buckshot port's builds: `android/jniLibs/arm64-v8a`
+  (template_debug / template_release .so, local, not in git), Windows debug DLL next to the PC test executable.
+  Listed in `res://.godot/extension_list.cfg` by `tools/build_patched_pck.py` and `Converter.java`
+  (`src/net/webrtc.gdextension`). Without it, only the local network is offered.
+- Tests: two PC copies with the local network off (room code through the brokers, WebRTC, match, movement in sync);
+  S24 Ultra hosting + PC joining by code with the PC's local network off: room, answer, direct WebRTC connection,
+  match at 60 fps on the phone, movement in sync. Both devices were behind the same router (the router allowed the
+  way back in to its own public address); a test from mobile data is still to do.
+- PC tests run on the Godot 4.6.3 editor binary (`.work/pc/4.6.3e`, it loads the debug WebRTC DLL; its headless mode
+  crashes, so tests use small windows).

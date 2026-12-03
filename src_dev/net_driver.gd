@@ -115,7 +115,10 @@ func _lobby_to_join() -> int:
 		return 0
 	if l.begins_with("file:"):
 		var p := l.trim_prefix("file:")
-		return int(FileAccess.get_file_as_string(p).strip_edges()) if FileAccess.file_exists(p) else 0
+		var id := int(FileAccess.get_file_as_string(p).strip_edges()) if FileAccess.file_exists(p) else 0
+		if int(t) % 10 == 0 and int(t) != int(t - get_process_delta_time()):
+			print("[net] waiting for the room code in %s (exists: %s)" % [p, FileAccess.file_exists(p)])
+		return id
 	return int(l)
 
 

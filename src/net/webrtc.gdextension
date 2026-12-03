@@ -1,0 +1,15 @@
+; The WebRTC GDExtension (godotengine/webrtc-native 1.2.2, MIT), built from source by the Buckshot Roulette port's
+; native/build_webrtc.bat (same author). Its libraries are not in the game data: Godot loads them by file name from the
+; APK's native library folder (Android) or next to the executable (PC). Listed in res://.godot/extension_list.cfg by
+; the installer (tools/build_patched_pck.py, Converter.java).
+[configuration]
+
+entry_symbol = "webrtc_extension_init"
+compatibility_minimum = 4.3
+
+[libraries]
+
+windows.debug.x86_64 = "libwebrtc_native.windows.template_debug.x86_64.dll"
+android.debug.arm64 = "libwebrtc_native.android.template_debug.arm64.so"
+windows.release.x86_64 = "libwebrtc_native.windows.template_release.x86_64.dll"
+android.release.arm64 = "libwebrtc_native.android.template_release.arm64.so"

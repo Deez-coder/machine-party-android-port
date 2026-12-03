@@ -14,6 +14,15 @@
 ##   - Join without a code: the join menu (src/net/join_menu.gd) lists the lobbies heard on this network.
 ##   - A host can also be reached by address (join menu, or --port-net-host=IP[:PORT] for tests) when the network
 ##     blocks broadcasts.
+## Internet (step 2), the same system as the Buckshot Roulette port:
+##   - The host also waits in an internet "room" named after the lobby id: encrypted messages through public MQTT
+##     brokers (src/net/room_signal.gd); the brokers can neither read them nor learn the code.
+##   - A joiner with a code listens on the local network first (2.5 s); if the lobby is not there, it sends a WebRTC
+##     offer through the room, the host answers, and the two connect directly (WebRTC data channels, encrypted, with
+##     public STUN servers for the way through routers). The game traffic never passes through a server.
+##   - Local network addresses are never sent through the room (only public ones from STUN), as in Buckshot.
+##   - WebRTC comes from the webrtc-native GDExtension (MIT, src/net/webrtc.gdextension); without it only the local
+##     network works.
 ## Every device keeps a random player id (user://port/player.cfg) and shows the nickname from the launcher
 ## (multiplayer.ini nickname). The game itself checks its version when a player joins; the announcement carries it too.
 extends Node
@@ -30,6 +39,12 @@ const ANNOUNCE_EVERY := 1.0
 const FOUND_TTL := 4.0             # a lobby not heard for this long leaves the list
 const JOIN_WAIT := 6.0             # how long joining by code listens for the lobby
 const MAX_CLIENTS := 8             # 4 players, spectators, and room for players reconnecting
+const LAN_FIRST := 2.5             # joining by code: listen this long on the local network before using the room
+const ROOM_JOIN_TIMEOUT := 30.0    # the host may be in another app for a moment (sharing the code)
+const OFFER_RETRY := 4.0           # brokers deliver at most once: the offer is resent until answered
+const STUN := ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
+const STUN_WAIT := 6.0
+const RoomSignal := preload("res://port/net/room_signal.gd")
 const ENTER_SUCCESS := 1
 const ENTER_DOESNT_EXIST := 2
 const ENTER_FULL := 4
@@ -43,6 +58,7 @@ var is_host := false
 var joinable := true
 var member_limit := 4
 var lan_enabled := true
+var online_available := false      # the WebRTC extension is loaded
 
 var _server: ENetMultiplayerPeer
 var _server_port := 0
@@ -56,6 +72,19 @@ var _joining := 0
 var _join_started := 0.0
 var _direct := {}                  # --port-net-host
 var _lock: Object                  # Android: port.net.NetLock (Wi-Fi multicast and low-latency locks)
+var _no_room := false              # --port-no-room (tests: local network only)
+var _room: RefCounted              # RoomSignal while hosting or joining by code
+var _rtc_server: WebRTCMultiplayerPeer
+var _host_pcs := {}                # host: room session id -> {pc, pid}
+var _rtc_client: WebRTCMultiplayerPeer
+var _rtc_pc: WebRTCPeerConnection
+var _rtc_pid := 0
+var _host_sid := ""                # joiner: the host's room session id, once it answered
+var _offer := {}
+var _offer_at := 0.0
+var _via_room := false             # this client's connection is the WebRTC one
+var _stun := {}
+var _stun_started := -1.0
 
 
 func _ready() -> void:
@@ -71,9 +100,14 @@ func _ready() -> void:
 			_direct = {"ip": v.get_slice(":", 0), "port": int(v.get_slice(":", 1)) if v.contains(":") else GAME_PORT}
 		elif arg == "--port-no-lan":
 			lan_enabled = false
+		elif arg == "--port-no-room":
+			_no_room = true
 	if OS.get_name() == "Android" and ClassDB.class_exists("JavaClassWrapper"):
 		_lock = JavaClassWrapper.wrap("port.net.NetLock")
-	print("[port] multiplayer: local network %s, player %s (%d)" % ["on" if lan_enabled else "off", my_name, my_id])
+	online_available = ClassDB.class_exists("WebRTCPeerConnection") and ClassDB.can_instantiate("WebRTCPeerConnection") \
+			and WebRTCPeerConnection.new().initialize({}) == OK
+	print("[port] multiplayer: local network %s, internet %s, player %s (%d)" % ["on" if lan_enabled else "off",
+			"available" if online_available else "not available (no WebRTC)", my_name, my_id])
 
 
 # --- identity --------------------------------------------------------------------------------------------------------
@@ -149,8 +183,14 @@ func host_lobby(limit: int) -> void:
 		_announce = PacketPeerUDP.new()
 		_announce.set_broadcast_enabled(true)
 		_announce_timer = 0.0
+	if online_available and not _no_room:
+		_rtc_server = WebRTCMultiplayerPeer.new()
+		_rtc_server.create_server()
+		_resolve_stun()
+		_start_room(lobby_id)
 	_set_locks(true)
-	print("[port] hosting lobby on port %d (local network %s)" % [_server_port, "announced" if _announce else "not announced"])
+	print("[port] hosting lobby on port %d (local network %s, internet room %s)" % [_server_port,
+			"announced" if _announce else "not announced", "on" if _room else "off"])
 	lobby_created.emit.call_deferred(true, lobby_id)
 
 
@@ -159,6 +199,11 @@ func take_host_peer() -> MultiplayerPeer:
 	var s := _server
 	_server = null
 	return s
+
+
+## The host's other connections (players over the internet), added next to the local one.
+func host_extra_peers() -> Array:
+	return [_rtc_server] if _rtc_server else []
 
 
 func players_in_lobby() -> int:
@@ -174,7 +219,10 @@ func join_lobby(id: int) -> void:
 	_joining = id
 	_join_started = _now()
 	start_browsing()
-	print("[port] joining a lobby on the local network")
+	if online_available and not _no_room and _direct.is_empty() and not (_found.has(id) and _found[id].owner == 0):
+		_resolve_stun()
+		_start_room(id)
+	print("[port] joining a lobby (local network%s)" % [" and internet room" if _room else ""])
 
 
 ## A lobby reached by address (networks that block broadcasts): registered under a new id, which the game then
@@ -196,6 +244,9 @@ func _finish_join(id: int, info: Dictionary) -> void:
 		lobby_joined.emit(id, ENTER_FULL)
 		return
 	_target = {"ip": info.ip, "port": info.port}
+	_via_room = false
+	_close_client_rtc()
+	_stop_room()
 	lobby_id = id
 	owner_id = int(info.get("owner", 0))
 	is_host = false
@@ -206,6 +257,8 @@ func _finish_join(id: int, info: Dictionary) -> void:
 
 ## A client connection to the lobby's host, for SteamMultiplayerPeer.create_client().
 func make_client_peer() -> MultiplayerPeer:
+	if _via_room:
+		return _rtc_client
 	if _target.is_empty():
 		return null
 	var p := ENetMultiplayerPeer.new()
@@ -219,6 +272,16 @@ func leave_lobby() -> void:
 		_server.close()
 		_server = null
 	_announce = null
+	_stop_room()
+	_close_client_rtc()
+	for sid in _host_pcs:
+		_host_pcs[sid].pc.close()
+	_host_pcs.clear()
+	if _rtc_server:
+		_rtc_server.close()
+		_rtc_server = null
+	_via_room = false
+	_rtc_client = null
 	_target = {}
 	lobby_id = 0
 	owner_id = 0
@@ -280,16 +343,29 @@ func _process(delta: float) -> void:
 			changed = true
 	if changed:
 		lobbies_changed.emit()
+	if _room:
+		_room.poll()
+		_poll_stun()
+		_poll_room_join()
+	if _rtc_client and not _via_room:
+		_rtc_client.poll()        # until the game's peer takes it over
+	if _via_room and _room and _rtc_client and _rtc_client.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		print("[port] connected to the host over the internet")
+		_stop_room()              # a client needs the room only to connect
 	if _joining:
 		if _found.has(_joining):
 			_finish_join(_joining, _found[_joining])
 		elif not _direct.is_empty():
 			_finish_join(_joining, {"ip": _direct.ip, "port": _direct.port, "owner": 0, "joinable": true})
-		elif now - _join_started > JOIN_WAIT:
+		elif _host_sid != "":
+			_finish_room_join()
+		elif now - _join_started > (ROOM_JOIN_TIMEOUT if _room else JOIN_WAIT):
 			var id := _joining
 			_joining = 0
 			stop_browsing()
-			print("[port] lobby not found on the local network")
+			_stop_room()
+			_close_client_rtc()
+			print("[port] lobby not found (local network%s)" % [" and internet room" if online_available and not _no_room else ""])
 			lobby_joined.emit(id, ENTER_DOESNT_EXIST)
 
 
@@ -336,6 +412,175 @@ func _heard(raw: PackedByteArray, ip: String) -> void:
 			"seen": _now()}
 	if not known or prev.get("players") != _found[id].players or prev.get("joinable") != _found[id].joinable:
 		lobbies_changed.emit()
+
+
+# --- internet: the room and WebRTC --------------------------------------------------------------------------------------
+func _start_room(id: int) -> void:
+	_stop_room()
+	_room = RoomSignal.new(str(id))
+	_room.message.connect(_on_room)
+	_room.start()
+
+
+func _stop_room() -> void:
+	if _room:
+		_room.stop()
+		_room = null
+
+
+func _new_pc() -> WebRTCPeerConnection:
+	var pc := WebRTCPeerConnection.new()
+	var urls := _stun_urls()
+	pc.initialize({"iceServers": [{"urls": urls}] if not urls.is_empty() else []})
+	return pc
+
+
+func _close_client_rtc() -> void:
+	if _rtc_client and not _via_room:
+		_rtc_client.close()
+	if not _via_room:
+		_rtc_client = null
+	_rtc_pc = null
+	_host_sid = ""
+	_offer = {}
+
+
+## Joining: after LAN_FIRST without an answer on the local network, one WebRTC connection to the host (peer 1),
+## offered to the room; resent until the host answers.
+func _poll_room_join() -> void:
+	if is_host or _joining == 0 or _room == null or _room.connected_count() == 0 or not _stun_done():
+		return
+	if _now() - _join_started < LAN_FIRST:
+		return
+	if _rtc_client == null:
+		_rtc_pid = randi_range(2, 0x7FFFFFFF)
+		_rtc_client = WebRTCMultiplayerPeer.new()
+		_rtc_client.create_client(_rtc_pid)
+		_rtc_pc = _new_pc()
+		var pc := _rtc_pc
+		pc.session_description_created.connect(func(type: String, sdp: String) -> void:
+			pc.set_local_description(type, sdp)
+			if type == "offer":
+				_offer = {"t": "sdp", "type": "offer", "sdp": _strip_host_candidates(sdp), "pid": _rtc_pid,
+						"ver": game_version()}
+				_offer_at = _now()
+				_room.send("", _offer))
+		pc.ice_candidate_created.connect(func(media: String, index: int, cand: String) -> void:
+			if " typ host" not in cand and _room:
+				_room.send(_host_sid, {"t": "cand", "media": media, "index": index, "name": cand}))
+		_rtc_client.add_peer(pc, 1)
+		pc.create_offer()
+		print("[port] room: asking the host to connect (%d room servers, STUN %d)" % [_room.connected_count(), _stun_urls().size()])
+		return
+	if _host_sid == "" and not _offer.is_empty() and _now() - _offer_at > OFFER_RETRY:
+		_offer_at = _now()
+		_room.send("", _offer)
+
+
+func _finish_room_join() -> void:
+	var id := _joining
+	_joining = 0
+	stop_browsing()
+	_via_room = true
+	lobby_id = id
+	owner_id = 0
+	is_host = false
+	_set_locks(true)
+	print("[port] the host answered through the internet room, connecting directly")
+	lobby_joined.emit(id, ENTER_SUCCESS)
+
+
+func _on_room(from: String, m: Dictionary) -> void:
+	var t := str(m.get("t", ""))
+	if is_host:
+		if not _host_pcs.has(from):
+			if t != "sdp" or str(m.get("type", "")) != "offer" or _rtc_server == null or not joinable:
+				return
+			if str(m.get("ver", "")) != game_version() or _host_pcs.size() >= MAX_CLIENTS:
+				return
+			var pid := int(m.get("pid", 0))
+			if pid < 2 or pid > 0x7FFFFFFF:
+				return
+			var pc := _new_pc()
+			pc.session_description_created.connect(func(type: String, sdp: String) -> void:
+				pc.set_local_description(type, sdp)
+				if _room:
+					_room.send(from, {"t": "sdp", "type": type, "sdp": _strip_host_candidates(sdp)}))
+			pc.ice_candidate_created.connect(func(media: String, index: int, cand: String) -> void:
+				if " typ host" not in cand and _room:
+					_room.send(from, {"t": "cand", "media": media, "index": index, "name": cand}))
+			if _rtc_server.add_peer(pc, pid) != OK:
+				return
+			_host_pcs[from] = {"pc": pc, "pid": pid}
+			pc.set_remote_description("offer", str(m.get("sdp", "")))
+			print("[port] room: a player is connecting over the internet")
+			return
+		if t == "cand":
+			_host_pcs[from].pc.add_ice_candidate(str(m.get("media", "")), int(m.get("index", 0)), str(m.get("name", "")))
+		return
+	if _rtc_pc == null:
+		return
+	if _host_sid == "":
+		if t == "sdp" and str(m.get("type", "")) == "answer":
+			_host_sid = from
+			_rtc_pc.set_remote_description("answer", str(m.get("sdp", "")))
+		return
+	if from == _host_sid and t == "cand":
+		_rtc_pc.add_ice_candidate(str(m.get("media", "")), int(m.get("index", 0)), str(m.get("name", "")))
+
+
+static func _strip_host_candidates(sdp: String) -> String:
+	var out := PackedStringArray()
+	for line in sdp.split("\n"):
+		if line.begins_with("a=candidate:") and " typ host" in line:
+			continue
+		out.append(line)
+	return "\n".join(out)
+
+
+# STUN server addresses, looked up in the background (a blocking lookup inside the WebRTC library froze the game on
+# networks where lookups hang: Buckshot port tester report).
+func _resolve_stun() -> void:
+	if _stun_started >= 0.0 and (not _stun_urls().is_empty() or _now() - _stun_started < 60.0):
+		return
+	_stun_started = _now()
+	for u in STUN:
+		var rest: String = u.trim_prefix("stun:")
+		var host := rest.get_slice(":", 0)
+		_stun[u] = {"host": host, "port": rest.get_slice(":", 1), "ip": "", "state": 0,
+				"rid": IP.resolve_hostname_queue_item(host, IP.TYPE_IPV4)}
+
+
+func _poll_stun() -> void:
+	for u in _stun:
+		var e: Dictionary = _stun[u]
+		if e.state != 0:
+			continue
+		var st := IP.get_resolve_item_status(e.rid)
+		if st == IP.RESOLVER_STATUS_WAITING and _now() - _stun_started < STUN_WAIT:
+			continue
+		if st == IP.RESOLVER_STATUS_DONE:
+			e.ip = str(IP.get_resolve_item_address(e.rid))
+		e.state = 1 if e.ip != "" else 2
+		IP.erase_resolve_item(e.rid)
+
+
+func _stun_done() -> bool:
+	if not _stun_urls().is_empty() or _now() - _stun_started >= STUN_WAIT:
+		return true
+	for u in _stun:
+		if _stun[u].state == 0:
+			return false
+	return true
+
+
+func _stun_urls() -> Array:
+	var out := []
+	for u in STUN:
+		var e: Dictionary = _stun.get(u, {})
+		if e.get("state", 0) == 1:
+			out.append("stun:%s:%s" % [e.ip, e.port])
+	return out
 
 
 # --- Android Wi-Fi locks ---------------------------------------------------------------------------------------------
