@@ -79,6 +79,7 @@ var _join_started := 0.0
 var _direct := {}                  # --port-net-host
 var _lock: Object                  # Android: port.net.NetLock (Wi-Fi multicast and low-latency locks)
 var _no_room := false              # --port-no-room (tests: local network only)
+var _room_only := ""               # --port-room-only=mqtt|ntfy (tests: one kind of meeting point)
 var _room: RefCounted              # RoomSignal while hosting or joining by code
 var _rtc_server: WebRTCMultiplayerPeer
 var _host_pcs := {}                # host: room session id -> {pc, pid}
@@ -108,6 +109,8 @@ func _ready() -> void:
 			lan_enabled = false
 		elif arg == "--port-no-room":
 			_no_room = true
+		elif arg.begins_with("--port-room-only="):
+			_room_only = arg.trim_prefix("--port-room-only=")
 	if OS.get_name() == "Android" and ClassDB.class_exists("JavaClassWrapper"):
 		_lock = JavaClassWrapper.wrap("port.net.NetLock")
 	online_available = ClassDB.class_exists("WebRTCPeerConnection") and ClassDB.can_instantiate("WebRTCPeerConnection") \
@@ -534,7 +537,7 @@ func _start_room(id: int) -> void:
 	_stop_room()
 	_room = RoomSignal.new(str(id))
 	_room.message.connect(_on_room)
-	_room.start()
+	_room.start(RoomSignal.BROKERS if _room_only != "ntfy" else [], _room_only != "mqtt")
 
 
 func _stop_room() -> void:

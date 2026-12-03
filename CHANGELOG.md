@@ -131,6 +131,8 @@ docs/PERFORMANCE.md 2b.
   permissions. *Why:* real multiplayer without Steam or any official service.
 - **Internet play**: WebRTC peer to peer (webrtc-native 1.2.2, MIT) with encrypted room signalling over public MQTT
   brokers (`src/net/room_signal.gd`), the Buckshot port's system. Local addresses are never sent; no relay server.
+- **ntfy.sh as a backup meeting point** (`src/net/room_signal.gd`): the same sealed messages over HTTPS on port 443.
+  *Why:* a mobile network blocked all four MQTT brokers; ntfy.sh stayed reachable. It carries only the setup messages.
 - **Text chat** (`src/net/chat.gd`, autoload PortChat; multiplayer.ini `chat`): a CHAT button in the lobby and during
   online games; messages go through the host (200 characters, plain text, 10 per 10 s). Touch: our boxes are passed
   through the touch view (`TouchPad.setPassRects`). *Why:* the user's request, as in the Buckshot port.

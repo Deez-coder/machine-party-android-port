@@ -95,3 +95,16 @@ are online-only; keep off at first).
 - Real microphone (2026-12-03): S24 Ultra hosting, PC joining. The user tapped the mic: Android asked, permission
   granted, mic at 44.1 kHz; the PC received the speech (the gate opened and closed with the talking, none late);
   the mic switched off and on again by tap; a chat line typed on the phone reached the PC.
+
+## Mobile data test and the ntfy.sh backup (2026-12-03)
+
+- S24 Ultra on mobile data (Saudi carrier), PC at home. First runs: the phone reached none of the four MQTT brokers
+  (8084, 8884, 8081 timed out; shiftr.io on 443 only now and then), while normal sites and ntfy.sh worked, so the PC's
+  offer never arrived. The Buckshot port uses the same brokers and would have the same problem on that network.
+- Added ntfy.sh as a fifth meeting point (`room_signal.gd`): WebSocket subscription `wss://ntfy.sh/<topic>/ws`, HTTPS
+  POST to publish, `Cache: no` and `Firebase: no`, topic `partyport_v1_<same hash>`, same sealed messages (base64,
+  under 3900 bytes). Dev flag `--port-room-only=mqtt|ntfy`. Two PC copies with only ntfy.sh: joined and played.
+- With the backup, the phone on mobile data got the offer and the PC got the answer; the brokers also came through
+  after a minute. The direct WebRTC connection still did not form (the carrier's NAT; STUN alone cannot get through
+  it). Only a TURN relay would fix that, which would carry the game traffic through a server: not done (direct play
+  only, the user's rule), to be decided by the user.

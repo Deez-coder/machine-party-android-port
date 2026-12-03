@@ -6,6 +6,9 @@ extends RefCounted
 ## The meeting points are public MQTT brokers, reached over secure WebSockets (wss), several at once: a message goes
 ## through all of them and duplicates are dropped, so one broker being down or slow does not matter. One of them is on
 ## port 443 (the normal web port): some mobile and public networks block the others' ports (8084, 8884, 8081).
+## Backup: ntfy.sh, a public notification relay on port 443 (subscribe over a WebSocket, publish with an HTTPS POST,
+## messages not cached and not forwarded: headers Cache: no, Firebase: no). Added after a mobile network (2026-12-03)
+## blocked all four brokers, even the one on 443, while ntfy.sh stayed reachable. Same sealed messages, same topic hash.
 ##
 ## What a broker sees: a topic that is a hash of the room code (never the code), and messages it cannot read or forge.
 ##   key material  K = SHA-256 iterated 20000 times over "partyport-room-v1|<code>" (slows down guessing codes from
@@ -31,6 +34,9 @@ const KDF_ROUNDS := 20000
 const MAX_AGE := 120.0
 const MAX_MESSAGE := 16 * 1024
 const KEEPALIVE := 30
+const NTFY_HOST := "ntfy.sh"
+const NTFY_MAX := 3900                # ntfy turns bodies of 4096 bytes and more into attachments
+const NTFY_QUEUE := 24
 
 var session_id := ""
 var topic := ""
@@ -39,6 +45,13 @@ var _mac_key: PackedByteArray
 var _conns: Array = []            # [{ws, state, buf, last_ping}]
 var _seen := {}                   # nonce -> time
 var _crypto := Crypto.new()
+var _nt := {}                     # ntfy.sh subscription: {ws, state (0 opening, 2 open, -1 waiting), ...}; {} = not used
+var _nt_http: HTTPClient          # ntfy.sh publishing, one kept-alive connection
+var _nt_queue: Array[String] = [] # base64 messages waiting to be posted
+var _nt_busy := false
+var _nt_req_at := 0.0
+var _nt_http_retry_at := 0.0
+var _nt_warned := false
 
 
 func _init(code: String) -> void:
@@ -54,7 +67,9 @@ func _init(code: String) -> void:
 	_mac_key = _sha256(_join(k, "mac".to_utf8_buffer()))
 
 
-func start(brokers: Array = BROKERS) -> void:
+func start(brokers: Array = BROKERS, ntfy := true) -> void:
+	if ntfy:
+		_nt = {"state": -1, "retry_at": 0.0, "fails": 0}
 	for url in brokers:
 		var c := {"state": 0, "buf": PackedByteArray(), "last_ping": 0.0, "url": url, "v4": false, "fails": 0,
 				"retry_at": 0.0, "last_rx": Time.get_ticks_msec() / 1000.0}
@@ -77,6 +92,13 @@ func _open_ws(url: String, ipv4: String) -> WebSocketPeer:
 
 
 func stop() -> void:
+	if not _nt.is_empty() and _nt.has("ws"):
+		_nt.ws.close()
+	_nt = {}
+	if _nt_http:
+		_nt_http.close()
+	_nt_http = null
+	_nt_queue.clear()
 	for c in _conns:
 		c.ws.close()
 		if c.get("rid", -1) >= 0:
@@ -89,6 +111,8 @@ func connected_count() -> int:
 	for c in _conns:
 		if c.state == 2:
 			n += 1
+	if _nt.get("state", -1) == 2:
+		n += 1
 	return n
 
 
@@ -104,10 +128,19 @@ func send(to: String, msg: Dictionary) -> void:
 	for c in _conns:
 		if c.state == 2:
 			c.ws.put_packet(pub)
+	if not _nt.is_empty():
+		var b64 := Marshalls.raw_to_base64(packet)
+		if b64.length() <= NTFY_MAX:
+			_nt_queue.append(b64)
+			while _nt_queue.size() > NTFY_QUEUE:
+				_nt_queue.pop_front()
 
 
 func poll() -> void:
 	var now := Time.get_ticks_msec() / 1000.0
+	if not _nt.is_empty():
+		_poll_ntfy(now)
+		_poll_ntfy_post(now)
 	for c in _conns:
 		if c.state == -1:
 			# Waiting to reconnect (the game was in the background, the network changed, the broker dropped us...).
@@ -174,6 +207,101 @@ func poll() -> void:
 			old.append(n)
 	for n in old:
 		_seen.erase(n)
+
+
+# --- ntfy.sh ----------------------------------------------------------------------------------------------------------
+## The topic name ntfy accepts ([-_A-Za-z0-9], up to 64): the same hash as the MQTT topic.
+func _ntfy_topic() -> String:
+	return "partyport_v1_" + topic.get_slice("/", 2)
+
+
+func _poll_ntfy(now: float) -> void:
+	if _nt.state == -1:
+		if now < _nt.retry_at:
+			return
+		var ws := WebSocketPeer.new()
+		ws.inbound_buffer_size = 256 * 1024
+		ws.connect_to_url("wss://%s/%s/ws" % [NTFY_HOST, _ntfy_topic()], TLSOptions.client())
+		_nt.ws = ws
+		_nt.state = 0
+		_nt.started = now
+		_nt.last_rx = now
+		return
+	var ws: WebSocketPeer = _nt.ws
+	ws.poll()
+	var st := ws.get_ready_state()
+	var failed := false
+	if st == WebSocketPeer.STATE_OPEN:
+		while ws.get_available_packet_count() > 0:
+			_nt.last_rx = now
+			var ev = JSON.parse_string(ws.get_packet().get_string_from_utf8())
+			if not (ev is Dictionary):
+				continue
+			match str(ev.get("event", "")):
+				"open":
+					_nt.state = 2
+					_nt.fails = 0
+					print("[port] room: %s connected" % NTFY_HOST)
+				"message":
+					if str(ev.get("topic", "")) == _ntfy_topic():
+						_receive(Marshalls.base64_to_raw(str(ev.get("message", ""))))
+		# ntfy sends a keepalive event every 45 s; the "open" event comes at once.
+		failed = now - _nt.last_rx > 100.0 or (_nt.state == 0 and now - _nt.started > 10.0)
+	elif st == WebSocketPeer.STATE_CLOSED or (st == WebSocketPeer.STATE_CONNECTING and now - _nt.started > 10.0):
+		failed = true
+	if failed:
+		ws.close()
+		_nt.fails += 1
+		if _nt.fails <= 3 or _nt.state == 2:
+			print("[port] room: %s %s (try %d)" % [NTFY_HOST, "lost" if _nt.state == 2 else "unreachable", _nt.fails])
+		_nt.state = -1
+		_nt.retry_at = now + minf(20.0, 2.0 * pow(2.0, mini(_nt.fails - 1, 4)))
+
+
+## Posts the waiting messages one at a time over one kept-alive HTTPS connection.
+func _poll_ntfy_post(now: float) -> void:
+	if _nt_http == null:
+		if _nt_queue.is_empty() or now < _nt_http_retry_at:
+			return
+		_nt_http = HTTPClient.new()
+		_nt_http.connect_to_host("https://" + NTFY_HOST, 443, TLSOptions.client())
+		_nt_busy = false
+		_nt_req_at = now
+	_nt_http.poll()
+	match _nt_http.get_status():
+		HTTPClient.STATUS_CONNECTED:
+			if _nt_busy:
+				_nt_busy = false
+				var code := _nt_http.get_response_code()
+				if code >= 400 and not _nt_warned:
+					_nt_warned = true
+					print("[port] room: %s refused a message (HTTP %d)" % [NTFY_HOST, code])
+			if not _nt_queue.is_empty():
+				var body: String = _nt_queue.pop_front()
+				var err := _nt_http.request(HTTPClient.METHOD_POST, "/" + _ntfy_topic(),
+						PackedStringArray(["Content-Type: text/plain", "Cache: no", "Firebase: no"]), body)
+				if err == OK:
+					_nt_busy = true
+					_nt_req_at = now
+				else:
+					_nt_queue.push_front(body)
+					_ntfy_post_reset(now)
+		HTTPClient.STATUS_BODY:
+			_nt_http.read_response_body_chunk()   # the answer is not needed
+			_nt_req_at = now
+		HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_REQUESTING:
+			if now - _nt_req_at > 15.0:
+				_ntfy_post_reset(now)
+		_:   # disconnected (the server closed the kept-alive connection) or an error
+			_ntfy_post_reset(now)
+
+
+func _ntfy_post_reset(now: float) -> void:
+	if _nt_http:
+		_nt_http.close()
+	_nt_http = null
+	_nt_busy = false
+	_nt_http_retry_at = now + 2.0
 
 
 static func _host(url: String) -> String:
