@@ -181,6 +181,15 @@ docs/PERFORMANCE.md 2b.
   seconds after joining, with no "asking the host to connect", no 30 s "lobby not found" and no broker timeouts, so the
   whole game stops inside the WebRTC calls, even with the STUN servers looked up in the background. The log is flushed
   per line, so his next log names the call that hangs.
+- **Online play froze on some phones when connecting** (WebRTC library built here: `native/build_webrtc.bat`,
+  `native/patches/mbedtls-android-urandom.patch`): the library's crypto code (mbedtls 3.6.7) reads its randomness from
+  `/dev/random` on Android (its faster system call is only used on desktop Linux). On older Android kernels
+  `/dev/random` waits whenever the kernel thinks it is low on randomness; on a tester's Huawei (Android 10) it never
+  returned, so the connection's certificate was never made and the game froze in `create_offer`, as joiner and as
+  host. Android builds now read `/dev/urandom`, which never waits (Android's own Java crypto uses it). *Found with:*
+  the freeze watchdog's dump: the game thread waiting (futex) and four "RTC worker" threads in `read` on
+  `/dev/random` (`_random_read`). The same library is in the Buckshot port and explains the same tester's failures
+  there.
 - **Freeze watchdog** (`src/core/freeze_watch.gd`, autoload `PortWatch`; `android/java/port/perf/ThreadDump.java`):
   when the game's main loop has not run for 5 s, the log gets each thread of the app with its state, the system call
   it waits in, the kernel wait and, for reads and writes, what the file handle points to (from /proc/self/task, read

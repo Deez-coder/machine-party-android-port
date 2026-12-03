@@ -247,4 +247,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   for his next log. Tester logs go in `logs/` (ignored by git: they hold players' names).
 - test4 log: the hang is inside the WebRTC library's `create_offer`. Added a freeze watchdog that logs every thread's
   system call and kernel wait when the game stops for 5 s (checked on the S24). Build 0.1.0-test5 for his next log.
+- test5 log: the freeze is the WebRTC library's crypto code waiting forever on `/dev/random` (older Android kernel)
+  while making the connection's certificate. Fixed in our own Android build of the library (`native/build_webrtc.bat`,
+  mbedtls reads `/dev/urandom` on Android). Build 0.1.0-test6; on the S24 it starts and the library loads.
 

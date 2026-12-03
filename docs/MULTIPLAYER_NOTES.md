@@ -67,7 +67,7 @@ are online-only; keep off at first).
   the ENet server, so local and internet players can share one lobby.
 - Local addresses ("typ host" candidates) are never sent through the room; STUN (Google, Cloudflare) by address,
   looked up in the background. No relay: two strict carrier NATs cannot connect (as in Buckshot).
-- WebRTC library: webrtc-native 1.2.2 (MIT), the Buckshot port's builds: `android/jniLibs/arm64-v8a`
+- WebRTC library: webrtc-native 1.2.2 (MIT), Android build made here since test6 (`native/build_webrtc.bat`, one mbedtls patch, see the end of this file), before that the Buckshot port's builds: `android/jniLibs/arm64-v8a`
   (template_debug / template_release .so, local, not in git), Windows debug DLL next to the PC test executable.
   Listed in `res://.godot/extension_list.cfg` by `tools/build_patched_pck.py` and `Converter.java`
   (`src/net/webrtc.gdextension`). Without it, only the local network is offered.
@@ -203,4 +203,12 @@ are online-only; keep off at first).
   system call (futex = waiting for another thread, e.g. the certificate; recvfrom/recvmsg on a netlink socket =
   listing addresses; getrandom/read of /dev/random = waiting for randomness) and kernel wait. Checked on the S24 with a
   test sleep: the game's thread (VkThread) is marked.
+- test5 log: game thread (VkThread) in futex, four "RTC worker" threads in `read [_random_read]` on `/dev/random`.
+  Cause: mbedtls 3.6.7 uses the getrandom system call only with glibc, so on Android it reads
+  `MBEDTLS_PLATFORM_DEV_RANDOM`, default `/dev/random`, which blocks on kernels before 5.6 while the entropy estimate is
+  low (his Kirin 820E kernel; the S24's newer kernel never blocks). libdatachannel makes the DTLS certificate on its
+  thread pool at `initialize`; `create_offer` waits for it. Fix: our own build of webrtc-native
+  (`native/build_webrtc.bat`, source in `.work/webrtc-native`, copied from the Buckshot port's checkout of 1.2.2-stable)
+  with `native/patches/mbedtls-android-urandom.patch` (`/dev/urandom` on Android). getrandom was not enabled instead:
+  older Android versions may not allow it for apps, which would make the connection fail outright.
 
