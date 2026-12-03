@@ -49,6 +49,7 @@ var _lost_at := -1.0               # when the connection to the host dropped (-1
 var _attempt_at := 0.0
 var _outq: Array = []              # [data, mode, channel] held while reconnecting
 var _gen := 0                      # connection generation: signals of replaced connections are ignored
+var _lost_events: Array = []       # disconnects seen during the inner polls, handled after their packets
 
 
 func _net() -> Node:
@@ -97,7 +98,7 @@ func add_connection(p: MultiplayerPeer) -> void:
 	p.refuse_new_connections = _refusing
 	p.peer_connected.connect(func(id: int) -> void:
 		_pending["%d:%d" % [p.get_instance_id(), id]] = {"peer": p, "id": id, "since": _now()})
-	p.peer_disconnected.connect(func(id: int) -> void: _inner_lost(p, id))
+	p.peer_disconnected.connect(func(id: int) -> void: _lost_events.append([p, id]))
 
 
 ## Joiner: the connection to the host (a new one after a drop).
@@ -113,8 +114,8 @@ func _attach_client(p: MultiplayerPeer) -> void:
 		if gen == _gen and id == 1:
 			_send_ctl(p, 1, {"t": "hello", "vid": _uid, "token": _token, "re": _welcomed}))
 	p.peer_disconnected.connect(func(id: int) -> void:
-		if gen == _gen and id == 1:
-			_client_lost("connection closed"))
+		if id == 1:
+			_lost_events.append([null, gen]))
 
 
 func _send_ctl(p: MultiplayerPeer, to: int, msg: Dictionary) -> void:
@@ -288,6 +289,16 @@ func _poll() -> void:
 			var vid := _vid_for(p, from)
 			if vid != 0:
 				_inbox.append([data.slice(1), vid, ch, mode])
+	# Disconnects come in during p.poll(), before the packets of that same poll are read: a goodbye sent just before
+	# quitting arrives together with the disconnect, so disconnects are handled only now.
+	var lost := _lost_events
+	_lost_events = []
+	for ev in lost:
+		if ev[0] == null:
+			if ev[1] == _gen:
+				_client_lost("connection closed")
+		else:
+			_inner_lost(ev[0], ev[1])
 	var now := _now()
 	if _server:
 		for key in _pending.keys():
@@ -335,8 +346,10 @@ func _is_server_relay_supported() -> bool:
 	return true
 
 
-func _close() -> void:
-	# Leaving on purpose: tell the other side, so it does not hold a seat or try to reconnect.
+## Leaving on purpose: tell the other side, so it does not hold a seat or try to reconnect.
+func _say_bye() -> void:
+	if _status != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
 	if _server:
 		for vid in _routes:
 			_send_ctl(_routes[vid].peer, _routes[vid].id, {"t": "bye"})
@@ -344,6 +357,25 @@ func _close() -> void:
 		_send_ctl(_conns[0], 1, {"t": "bye"})
 	for p in _conns:
 		_flush(p)
+	# A short linger with one more service: without it ENet tore the connection down before the goodbye left (tested),
+	# and a joiner's ENet throws away packets that arrive together with the disconnect. 60 ms is more than a frame at
+	# 30 fps, so the other side reads the goodbye before the disconnect.
+	OS.delay_msec(60)
+	for p in _conns:
+		p.poll()
+		_flush(p)
+
+
+## Quitting the game never calls close(): Godot just releases the peer at shutdown (a PC host that quit left its
+## players reconnecting for 20 s). The goodbye goes out here instead.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_say_bye()
+
+
+func _close() -> void:
+	_say_bye()
+	for p in _conns:
 		p.close()
 	_conns.clear()
 	_routes.clear()
@@ -354,6 +386,7 @@ func _close() -> void:
 	_kicked.clear()
 	_inbox.clear()
 	_outq.clear()
+	_lost_events.clear()
 	_welcomed = false
 	_lost_at = -1.0
 	_gen += 1

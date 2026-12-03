@@ -141,3 +141,15 @@ are online-only; keep off at first).
   data, where the direct connection does not form).
 - Not covered: the host dropping (its players reconnect to it for 20 s, but a host that loses its network for longer
   ends the game); a joiner quitting without a goodbye (app killed) is held 20 s before the game hears it left.
+
+## Reconnect on the phone, and goodbyes on quit (2026-12-03)
+
+- S24 Ultra on Wi-Fi: phone hosting, PC guest dropped: seat held, reconnected at once, play went on at 60 fps on the
+  phone. PC hosting, phone guest dropped: reconnected after 0.1 s, play went on at 60 fps.
+- Found: a host that quit left its players reconnecting for 20 s, and a guest that quit was held 20 s. Causes: quitting
+  never calls the peer's close() (Godot releases it at shutdown), ENet tore the connection down before the goodbye left,
+  and a joiner's ENet peer throws away packets that arrive with the disconnect (client mode calls close()). Fixes in
+  `SteamMultiplayerPeer`: goodbye also on NOTIFICATION_PREDELETE, a 60 ms linger with one more poll after it, and
+  disconnects handled after the packets of the same poll. PC checks: host quits -> "the host closed the lobby" at once;
+  guest quits -> no seat held; drop and reconnect still work.
+- Not done: the internet-path drop with the phone, and a headset in the mic picker on the phone.
