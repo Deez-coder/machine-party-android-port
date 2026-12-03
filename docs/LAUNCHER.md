@@ -47,3 +47,17 @@ Status in `<external files>/convert_status.json`; the Game page shows progress i
 - `tools/make_icon.py` -> `android/icon/`: the app icon (original art: a gamepad with confetti, the launcher's colours).
 - Benches: `tools/phone_bench.py` reads each APK's package and starts the game directly (GodotAppLauncher, exported
   without a home-screen entry).
+
+## First run on a phone (2026-12-03, S24 Ultra)
+
+- Fresh install of the normal (non-dev) build, the user's own `Machine Party.pck` copied to Download, picked in the
+  launcher. First try: out of memory at 492 of 553 textures (Android gives the app a 256 MB Java heap; every converted
+  texture stayed reachable through `items` until the end). Fixed in `Converter.write` (the texture's result is dropped
+  once written); `tools/check_converter.py` now runs the JVM with `-Xmx256m`, where the old code fails the same way
+  (460 of 553) and the fixed one passes.
+- Second try: done in about 3 s from closing the file picker (identify, size + SHA-256, 553 textures on 6 threads,
+  656 MB written). Play started the game; the user played and checked the pages: no script errors in the log, medium
+  preset picked for the phone.
+- Refresh after an app update: installing a build with other scripts and opening the launcher swapped the scripts by
+  itself ("The game is up to date", no game file needed); going back restored the same 656,179,916-byte game file.
+

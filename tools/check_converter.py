@@ -71,7 +71,8 @@ def main() -> None:
                    check=True)
 
     def run(*args: str) -> str:
-        r = subprocess.run([os.path.join(JDK, "bin", "java.exe"), f"-Dtexmap={texmap}", "-cp",
+        # -Xmx256m: the phone app's Java memory limit (the first phone run ran out of memory; a PC JVM has far more).
+        r = subprocess.run([os.path.join(JDK, "bin", "java.exe"), "-Xmx256m", f"-Dtexmap={texmap}", "-cp",
                             classes + os.pathsep + JSON_JAR, "port.launcher.Main", assets, *args],
                            capture_output=True, text=True)
         line = next((l for l in r.stdout.splitlines() if l.startswith("state=")), r.stdout + r.stderr)

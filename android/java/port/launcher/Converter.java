@@ -404,6 +404,8 @@ final class Converter implements Runnable {
                     Texture t = (Texture) s;
                     ahead.remove(t);
                     byte[] d = t.result.get();
+                    t.result = null;               /* let it go: items keeps the Texture until the end (the first phone
+                                                      run kept every converted texture and ran out of memory at 90 %) */
                     if (d == null) throw new Fail("A texture could not be converted: " + items.get(i)[0]);
                     md.update(d);
                     oc.write(ByteBuffer.wrap(d), pos);

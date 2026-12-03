@@ -149,6 +149,10 @@ docs/PERFORMANCE.md 2b.
   headset through AudioManager's communication device). *Why:* the user's request.
 - Launcher Multiplayer card: name, local network, chat, voice, talk mode, voice volume.
 
+### Fixes
+- **Launcher setup ran out of memory on phones** (`Converter.java`): converted textures were kept until the end of the
+  setup; each is now released once written. Found on the first phone run (stopped at 492 of 553 textures).
+
 ### Developer tools (not part of the app)
 - `tools/gdpck.py` (PCK format 3), `tools/build_patched_pck.py`, `tools/pc_bench.py`, `src_dev/test_driver.gd`
   (benchmark mode, rig dump, screenshots), `tools/audit_repo.py`, `tools/compare_shots.gd`,

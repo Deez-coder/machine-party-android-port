@@ -216,4 +216,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Chat and voice checked on two PC copies and S24 Ultra hosting + PC joining (test tone, not the real microphone):
   lines both ways, voice frames none late, phone at 60 fps. Then the real microphone by hand: permission prompt, speech
   received on the PC, mic toggled by tap, a chat line typed on the phone. Still to do: an internet test from mobile data.
+- Later the same day: reconnect hold (20 s, PC tests), microphone choice, ntfy.sh backup meeting point, and the
+  launcher's first real run on the phone (fixed an out-of-memory bug in the converter; setup takes about 3 s; refresh
+  after an app update works). Details: docs/LAUNCHER.md, docs/MULTIPLAYER_NOTES.md.
 
