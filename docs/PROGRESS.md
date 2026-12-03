@@ -245,4 +245,6 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   stopping a few seconds after joining, inside the WebRTC calls (details in MULTIPLAYER_NOTES.md), not a carrier block.
   Added log lines before each WebRTC call and the STUN results; PC pair test over the room passes. Build 0.1.0-test4
   for his next log. Tester logs go in `logs/` (ignored by git: they hold players' names).
+- test4 log: the hang is inside the WebRTC library's `create_offer`. Added a freeze watchdog that logs every thread's
+  system call and kernel wait when the game stops for 5 s (checked on the S24). Build 0.1.0-test5 for his next log.
 

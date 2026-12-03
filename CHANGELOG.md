@@ -181,6 +181,14 @@ docs/PERFORMANCE.md 2b.
   seconds after joining, with no "asking the host to connect", no 30 s "lobby not found" and no broker timeouts, so the
   whole game stops inside the WebRTC calls, even with the STUN servers looked up in the background. The log is flushed
   per line, so his next log names the call that hangs.
+- **Freeze watchdog** (`src/core/freeze_watch.gd`, autoload `PortWatch`; `android/java/port/perf/ThreadDump.java`):
+  when the game's main loop has not run for 5 s, the log gets each thread of the app with its state, the system call
+  it waits in, the kernel wait and, for reads and writes, what the file handle points to (from /proc/self/task, read
+  in Java because Godot's file access cannot read /proc on Android); again after 10 s if still stuck, 6 dumps at most;
+  "the game runs again" when it recovers. Read only. *Why:* the Huawei tester's test4 log ends at
+  "[port] webrtc: create_offer": the call never returns. Inside it the WebRTC library sets up its network part, waits
+  for its DTLS certificate (made on a worker thread) and lists the phone's network addresses; the dump shows which
+  one the game is stuck in. Checked on the S24 with a 7 s test sleep (settings folder file `watch_test`).
 - **Launcher setup ran out of memory on phones** (`Converter.java`): converted textures were kept until the end of the
   setup; each is now released once written. Found on the first phone run (stopped at 492 of 553 textures).
 

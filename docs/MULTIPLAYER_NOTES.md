@@ -193,4 +193,14 @@ are online-only; keep off at first).
 - Added "[port] STUN server ...: found/could not be looked up" and "[port] webrtc: <call>" before each WebRTC call
   (joiner and host). PC pair test over the room: all lines in order, joined and played. Next: his log with these lines;
   ask whether the lobby screen freezes completely.
+- test4 log (same phone): STUN servers found (74.125.250.129, 162.159.207.0), 3 brokers, then "webrtc: multiplayer
+  peer", "create_client", "new connection object", "initialize", "add_peer", "create_offer" and nothing more: the
+  game hangs inside `create_offer` (webrtc-native `setLocalDescription(Offer)`, libdatachannel 0.24.6 with libjuice).
+  Candidates inside: `initIceTransport` (juice_create), `populateLocalDescription` waiting for the certificate future
+  (`make_certificate` on libdatachannel's thread pool, started at initialize), `gatherLocalCandidates` (libjuice:
+  conn thread, getifaddrs, STUN by address). Sources: `../buckdroid roulette/.cache/webrtc-native`.
+- test5 adds the freeze watchdog (PortWatch + ThreadDump.java): after 5 s without a frame, every thread's state,
+  system call (futex = waiting for another thread, e.g. the certificate; recvfrom/recvmsg on a netlink socket =
+  listing addresses; getrandom/read of /dev/random = waiting for randomness) and kernel wait. Checked on the S24 with a
+  test sleep: the game's thread (VkThread) is marked.
 
