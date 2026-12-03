@@ -22,6 +22,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.view.View;
 
 import org.json.JSONObject;
 
@@ -129,7 +130,8 @@ public class LauncherActivity extends KitActivity {
         JSONObject s = status();
         LinearLayout card = card();
         card.addView(text("Machine Party", 20, TEXT, true));
-        card.addView(text("Local party games for 1 to 4 players: touch controls and controllers.", 13, DIM, false));
+        card.addView(text("Party games for up to 4 players: on one device with touch controls and controllers, or "
+                + "together on several phones and PCs.", 13, DIM, false));
         card.addView(space(12));
         card.addView(statusLine("Game", busy ? "setting up..." : ready ? "ready" : "not set up yet", ready ? OK : busy ? ACCENT2 : WARN));
         card.addView(space(16));
@@ -188,11 +190,36 @@ public class LauncherActivity extends KitActivity {
         imp.addView(buy, fullWidth(44));
         content.addView(imp);
 
-        LinearLayout mp = card();
-        mp.addView(header("Multiplayer"));
-        mp.addView(text("Local multiplayer: up to 4 players on this device, with touch controls and controllers (see "
-                + "Controls). Online play through Steam is not available in this app.", 13, DIM, false));
-        content.addView(mp);
+        /* Multiplayer: the name other players see and the local network (src/net/session.gd reads multiplayer.ini). */
+        Ini mp = new Ini(new File(config, "multiplayer.ini"));
+        LinearLayout m = card();
+        m.addView(header("Multiplayer"));
+        m.addView(text("Your name", 15, TEXT, false));
+        android.widget.EditText name = new android.widget.EditText(this);
+        name.setSingleLine(true);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
+        name.setText(mp.get("nickname", ""));
+        name.setHint("Player");
+        name.setTextColor(TEXT);
+        name.setHintTextColor(DIM);
+        name.setBackground(round(CARD2, 10));
+        name.setPadding(dp(12), dp(10), dp(12), dp(10));
+        name.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                mp.set("nickname", s.toString().replace("=", "").replace(";", "").trim());
+            }
+        });
+        m.addView(name, fullWidth(48));
+        m.addView(toggle(mp, "lan", "Games on this Wi-Fi", "on", "off", "on",
+                "Host: other phones on the same Wi-Fi see your game under Join. Join: lists the games hosted nearby."));
+        m.addView(text("Up to 4 players: on this device (touch and controllers), on other phones and PCs running Party "
+                + "Port, or both. In the game: Start > Host, then share the room code (the lobby's copy button), or Join. "
+                + "Games are played directly between the devices (the host connects everyone); never through Steam or "
+                + "the game's online services. As in any direct game, the players can see each other's network address.",
+                11, DIM, false));
+        content.addView(m);
     }
 
     void openSteam() {
@@ -208,32 +235,64 @@ public class LauncherActivity extends KitActivity {
         show(0);
     }
 
-    /* ------------------------------------------------------------ Graphics (src/core/settings.gd, src/render/render_settings.gd)
-     * The preset sets every value; each single setting below can override it ("" = as the preset). Picking a preset
-     * clears the overrides, so the preset is what you get. */
-    static final String[] OVERRIDE_KEYS = {"shadow_distance", "omni_shadows", "shadow_softness", "render_scale",
-            "min_render_scale", "fps_cap", "shadow_refresh", "lod_threshold", "lod_bias_cap"};
-    static final String P = "Preset";
+    /* ------------------------------------------------------------ Graphics presets (as the Buckshot port's launcher)
+     * One tap sets every setting below to a preset's values (src/render/render_settings.gd PRESETS); the preset shown
+     * is worked out from the current values, so changing any of them by hand shows "Custom". A missing key means the
+     * phone's default preset (Medium). Values per key, in this order: High, Medium, Low. */
+    static final String[] PRESET_KEYS = {"shadow_distance", "omni_shadows", "shadow_softness", "shadow_refresh",
+            "render_scale", "min_render_scale", "fps_cap", "lod_threshold", "lod_bias_cap"};
+    static final String[][] PRESETS = {
+        {"0", "cube", "2", "1", "1.00", "1.00", "60", "1", "0"},              /* High: the PC look */
+        {"0", "paraboloid", "2", "2", "1.00", "0.75", "60", "1", "0"},        /* Medium: the phone default */
+        {"16", "paraboloid", "0", "3", "1.00", "0.50", "30", "4", "1"},       /* Low: mid-range and older phones */
+    };
+    static final String[] PRESET_NAMES = {"High", "Medium", "Low"};
+    static final String[] PRESET_IDS = {"high", "medium", "low"};
 
-    void graphicsPage() {
-        Ini g = graphics();
+    static int basePreset(Ini g) {
+        String p = g.get("preset", "auto").toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < PRESET_IDS.length; i++) if (PRESET_IDS[i].equals(p)) return i;
+        return 1;   /* auto: Medium on phones */
+    }
+
+    /* The value the game uses for a key: the file's, else the preset's. */
+    static String value(Ini g, int k) {
+        String v = g.get(PRESET_KEYS[k], "");
+        return v.isEmpty() ? PRESETS[basePreset(g)][k] : v;
+    }
+
+    static boolean sameValue(String a, String b) {
+        try { return Math.abs(Double.parseDouble(a) - Double.parseDouble(b)) < 0.001; }
+        catch (NumberFormatException e) { return a.equalsIgnoreCase(b); }
+    }
+
+    /* 0 High, 1 Medium, 2 Low, -1 Custom. */
+    static int currentPreset(Ini g) {
+        int base = basePreset(g);
+        for (int p : new int[]{base, 0, 1, 2}) {
+            boolean all = true;
+            for (int k = 0; k < PRESET_KEYS.length && all; k++) all = sameValue(value(g, k), PRESETS[p][k]);
+            if (all) return p;
+        }
+        return -1;
+    }
+
+    LinearLayout presetCard(Ini g) {
         LinearLayout c = card();
         c.addView(header("Graphics preset"));
-        String cur = g.get("preset", "auto").toLowerCase(java.util.Locale.ROOT);
-        String[] vals = {"auto", "high", "medium", "low"};
-        String[] names = {"Auto", "High", "Medium", "Low"};
+        int cur = currentPreset(g);
         LinearLayout seg = new LinearLayout(this);
         seg.setPadding(0, dp(6), 0, 0);
-        for (int i = 0; i < vals.length; i++) {
-            final String v = vals[i];
-            boolean on = v.equals(cur);
-            TextView b = text(names[i], 13, on ? android.graphics.Color.WHITE : DIM, true);
+        for (int i = 0; i < PRESET_NAMES.length; i++) {
+            final int pi = i;
+            boolean on = i == cur;
+            TextView b = text(PRESET_NAMES[i], 13, on ? android.graphics.Color.WHITE : DIM, true);
             b.setGravity(android.view.Gravity.CENTER);
             b.setPadding(dp(10), dp(8), dp(10), dp(8));
             b.setBackground(round(on ? ACCENT2 : CARD2, 10));
             b.setOnClickListener(x -> {
-                g.set("preset", v);
-                for (String k : OVERRIDE_KEYS) g.remove(k);
+                g.set("preset", PRESET_IDS[pi]);
+                for (int k = 0; k < PRESET_KEYS.length; k++) g.set(PRESET_KEYS[k], PRESETS[pi][k]);
                 show(tab);
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
@@ -241,43 +300,62 @@ public class LauncherActivity extends KitActivity {
             seg.addView(b, lp);
         }
         c.addView(seg);
-        c.addView(text(cur.equals("high") ? "High: the PC look. Only for the fastest phones, and not with 4 players."
-                : cur.equals("low") ? "Low: shadows only near the camera, hard shadows, simpler distant objects, 30 fps "
-                        + "and dynamic resolution. For mid-range and older phones."
-                : "Medium: looks practically like the PC; cheaper light shadows, moving shadows every 2nd frame, "
-                        + "resolution drops a little only when the phone cannot keep up." + (cur.equals("medium") ? "" : " Auto uses Medium."),
-                12, DIM, false));
-        content.addView(c);
+        String help = cur == 0 ? "High: the PC look. Only for the fastest phones, and heavy with 4 players."
+                : cur == 1 ? "Medium: looks practically like the PC; cheaper lamp shadows, moving shadows every 2nd frame, "
+                        + "resolution drops a little only when the phone cannot keep up (the default)."
+                : cur == 2 ? "Low: shadows only near the camera, hard shadows, simpler distant objects, 30 fps and dynamic "
+                        + "resolution. For mid-range and older phones."
+                : "Custom: your own mix of the settings below. Pick a preset to start over from it.";
+        c.addView(text(help, 12, DIM, false));
+        return c;
+    }
 
+    /* A choice whose current value is the effective one (the file's, else the preset's). */
+    View setting(Ini g, String key, String label, String[] vals, String[] names, String help) {
+        int k = java.util.Arrays.asList(PRESET_KEYS).indexOf(key);
+        String cur = value(g, k);
+        for (String v : vals) if (sameValue(v, cur)) cur = v;   /* "1.0" in the file selects "1.00" */
+        return choice(g, key, label, vals, names, cur, help);
+    }
+
+    void graphicsPage() {
+        Ini g = graphics();
+        content.addView(presetCard(g));
         LinearLayout p = card();
-        p.addView(header("Single settings"));
-        p.addView(text("\"Preset\" uses the preset's value. Picking a preset above puts all of these back to \"Preset\".", 12, DIM, false));
-        p.addView(choice(g, "shadow_distance", "Shadow distance", new String[]{"", "0", "24", "16", "12"},
-                new String[]{P, "All", "24 m", "16 m", "12 m"}, "",
-                "Lights keep lighting everywhere; their shadows are drawn only this far from the camera. Never applied in "
-                        + "Knife at the Office, where shadows hide players."));
-        p.addView(choice(g, "omni_shadows", "Light shadows", new String[]{"", "cube", "paraboloid"},
-                new String[]{P, "Exact (PC)", "Fast"}, "",
-                "Fast draws each lamp's shadow in 2 passes instead of 6; the difference is hard to see."));
-        p.addView(choice(g, "shadow_softness", "Shadow edges", new String[]{"", "0", "1", "2", "3"},
-                new String[]{P, "Hard", "1", "2 (PC)", "3"}, "", null));
-        p.addView(choice(g, "shadow_refresh", "Moving shadows", new String[]{"", "1", "2", "3", "4"},
-                new String[]{P, "Every frame", "2nd", "3rd", "4th"}, "",
-                "How often a moving shadow is redrawn. Less often is faster; moving shadows trail a little."));
-        p.addView(choice(g, "render_scale", "3D resolution", new String[]{"", "1.00", "0.85", "0.70", "0.50"},
-                new String[]{P, "100%", "85%", "70%", "50%"}, "", "Menus and text always stay sharp."));
-        p.addView(choice(g, "min_render_scale", "Dynamic resolution down to", new String[]{"", "1.00", "0.75", "0.50"},
-                new String[]{P, "Off", "75%", "50%"}, "",
-                "When the phone cannot keep up, the 3D resolution drops this far and comes back when there is room."));
-        p.addView(choice(g, "lod_bias_cap", "Object detail", new String[]{"", "0", "1"},
-                new String[]{P, "As made", "Simpler far away"}, "", null));
+        p.addView(header("Picture"));
+        p.addView(setting(g, "render_scale", "3D resolution", new String[]{"1.00", "0.85", "0.70", "0.50"},
+                new String[]{"100%", "85%", "70%", "50%"}, "100% is the game's own picture. Menus and text always stay sharp."));
+        p.addView(setting(g, "omni_shadows", "Lamp shadows", new String[]{"cube", "paraboloid"},
+                new String[]{"Exact (PC)", "Fast"}, "Fast draws each lamp's shadow in 2 passes instead of 6; the difference "
+                        + "is hard to see. The biggest saving in split screen."));
+        p.addView(setting(g, "shadow_distance", "Shadow distance", new String[]{"0", "24", "16", "12"},
+                new String[]{"All", "24 m", "16 m", "12 m"}, "Lights keep lighting everywhere; their shadows are drawn only "
+                        + "this far from the camera. Never applied in Knife at the Office, where shadows hide players."));
+        p.addView(setting(g, "shadow_softness", "Shadow edges", new String[]{"0", "1", "2", "3"},
+                new String[]{"Hard", "1", "2 (PC)", "3"}, "Hard edges save GPU work; higher is softer and costs more."));
+        p.addView(setting(g, "shadow_refresh", "Moving shadows", new String[]{"1", "2", "3", "4"},
+                new String[]{"Every frame", "2nd", "3rd", "4th"},
+                "Every frame is the PC. Less often is faster; moving shadows trail a little."));
+        p.addView(setting(g, "lod_bias_cap", "Object detail", new String[]{"0", "1"}, new String[]{"Full", "Reduced"},
+                "Reduced uses simpler versions of distant objects, also in shadows."));
         content.addView(p);
 
         LinearLayout perf = card();
         perf.addView(header("Performance"));
-        perf.addView(choice(g, "fps_cap", "Frame rate limit", new String[]{"", "60", "30"}, new String[]{P, "60 fps", "30 fps"}, "",
+        perf.addView(setting(g, "fps_cap", "Frame rate limit", new String[]{"60", "30"}, new String[]{"60 fps", "30 fps"},
                 "30 fps runs much cooler and saves battery."));
+        perf.addView(setting(g, "min_render_scale", "Dynamic resolution", new String[]{"1.00", "0.75", "0.50"},
+                new String[]{"Off", "Down to 75%", "Down to 50%"},
+                "When the phone cannot keep up, moving shadows are redrawn less often first, then the 3D resolution drops "
+                        + "this far; both come back when there is room."));
         content.addView(perf);
+
+        LinearLayout adv = card();
+        adv.addView(header("Advanced"));
+        adv.addView(setting(g, "lod_threshold", "Simpler models from", new String[]{"1", "2", "4", "8"},
+                new String[]{"1 px (PC)", "2 px", "4 px", "8 px"},
+                "How much on-screen detail may be lost before a simpler version of a model is drawn."));
+        content.addView(adv);
         content.addView(note("Changes apply the next time the game starts."));
     }
 
@@ -350,7 +428,7 @@ public class LauncherActivity extends KitActivity {
          * them. The converted game stays. */
         LinearLayout r = card();
         r.addView(header("Reset settings"));
-        r.addView(text("Puts every setting back to its default: graphics and controls. The game itself stays set up.", 13, DIM, false));
+        r.addView(text("Puts every setting back to its default: graphics, controls and multiplayer (your name). The game itself stays set up.", 13, DIM, false));
         r.addView(space(10));
         Button reset = button("Reset all settings", CARD2);
         reset.setOnClickListener(v -> new AlertDialog.Builder(this)
@@ -358,7 +436,7 @@ public class LauncherActivity extends KitActivity {
                 .setMessage("Every setting goes back to its default. This cannot be undone.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Reset", (d, w) -> {
-                    for (String f : new String[]{"graphics.ini", "controls.ini"}) new File(config, f).delete();
+                    for (String f : new String[]{"graphics.ini", "controls.ini", "multiplayer.ini"}) new File(config, f).delete();
                     toast("All settings are back to their defaults.");
                     show(tab);
                 })
