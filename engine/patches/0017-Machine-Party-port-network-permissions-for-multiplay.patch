@@ -1,0 +1,31 @@
+From 79013319b9652466d6d32ea8f9d7bfd85e334f6e Mon Sep 17 00:00:00 2001
+From: Deez-coder <Deez-coder@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 11:09:46 +0300
+Subject: [PATCH 17/17] Machine Party port: network permissions for multiplayer
+ (internet, network state, Wi-Fi multicast, wake lock)
+
+---
+ platform/android/java/app/src/main/AndroidManifest.xml | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/platform/android/java/app/src/main/AndroidManifest.xml b/platform/android/java/app/src/main/AndroidManifest.xml
+index 58cb787..c4e8850 100644
+--- a/platform/android/java/app/src/main/AndroidManifest.xml
++++ b/platform/android/java/app/src/main/AndroidManifest.xml
+@@ -17,6 +17,13 @@
+ 
+     <!-- Machine Party port: touch players feel the game's controller rumble on the phone (port.touch.TouchPad). -->
+     <uses-permission android:name="android.permission.VIBRATE" />
++    <!-- Machine Party port: multiplayer between devices (local network, later the internet). Normal permissions:
++         granted at install, no prompt. Multicast: to hear lobby announcements; wake lock: the low-latency Wi-Fi lock. -->
++    <uses-permission android:name="android.permission.INTERNET" />
++    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
++    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
++    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
++    <uses-permission android:name="android.permission.WAKE_LOCK" />
+ 
+     <application
+         android:label="Party Port"
+-- 
+2.53.0.windows.2
+

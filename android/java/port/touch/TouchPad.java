@@ -92,6 +92,7 @@ public final class TouchPad extends View {
 
     /* Puts the controls over the game unless touch_players = 0; returns null then. */
     public static TouchPad attach(Activity a) {
+        port.net.NetLock.init(a);   /* the game activity's context for the multiplayer Wi-Fi locks (see NetLock) */
         File f = new File(new File(a.getExternalFilesDir(null), "config"), "controls.ini");
         TouchPad p = new TouchPad(a, f);
         if (p.players == 0) return null;

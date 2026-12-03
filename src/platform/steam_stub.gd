@@ -6,10 +6,13 @@
 ## unchanged against it.
 ##
 ## Behaviour:
-##   - steamInitEx() reports "no Steam client". The game then keeps Steamworks.is_initialized = false, which makes its
-##     own Host / Join buttons show their "Steam is not available" message. Online play is unreachable.
+##   - steamInitEx() reports success while our multiplayer (PortNet, src/net/session.gd) is loaded, so the game's own
+##     Host / Join buttons work; nothing ever connects to Steam.
+##   - Lobbies are PortNet's: createLobby / joinLobby / leaveLobby / getLobbyOwner / setLobbyJoinable go there, and its
+##     results come back as the Steam signals the game's Steam backend listens to. The player id and name are PortNet's
+##     (a random id kept on the device, the launcher's nickname).
+##   - The invite button (activateGameOverlayInviteDialog) copies the lobby's code and shows it (src/net/join_menu.gd).
 ##   - Achievements and the two statistics are kept on this device by the Platform autoload (src/platform/platform.gd).
-##   - Lobby, invite and overlay calls do nothing, and no lobby signal is ever emitted.
 ##
 ## It only provides the names Machine Party v2.1.2 uses (listed in docs/MULTIPLAYER_NOTES.md). Enum values follow the
 ## public Steamworks headers.
@@ -52,21 +55,40 @@ func _platform() -> Node:
 	return get_node_or_null(^"/root/PortPlatform")
 
 
+func _net() -> Node:
+	return get_node_or_null(^"/root/PortNet")
+
+
+func _ready() -> void:
+	var net := _net()
+	if net:
+		net.lobby_created.connect(func(ok: bool, id: int) -> void:
+			lobby_created.emit(1 if ok else 2, id))   # k_EResultOK / k_EResultFail
+		net.lobby_joined.connect(func(id: int, response: int) -> void:
+			lobby_joined.emit(id, 0, false, response))
+
+
 # --- core ----------------------------------------------------------------------------------------------------------
 func steamInitEx(_app_id: int = 0, _embed_callbacks: bool = false) -> Dictionary:
+	if _net():
+		return {"status": 0, "verbal": "Multiplayer by Party Port (no Steam)."}
 	return {"status": STEAM_API_INIT_RESULT_NO_STEAM_CLIENT, "verbal": "Steam is not used by this port (local play only)."}
 
 func run_callbacks() -> void:
 	pass
 
 func getSteamID() -> int:
-	return LOCAL_ID
+	var net := _net()
+	return net.my_id if net else LOCAL_ID
 
-func getFriendPersonaName(_steam_id: int) -> String:
-	return LOCAL_NAME
+func getFriendPersonaName(steam_id: int) -> String:
+	var net := _net()
+	return net.my_name if net and steam_id == net.my_id else LOCAL_NAME
 
-func activateGameOverlayInviteDialog(_lobby_id: int) -> void:
-	pass
+func activateGameOverlayInviteDialog(lobby_id: int) -> void:
+	var menu := get_node_or_null(^"/root/PortJoinMenu")
+	if menu:
+		menu.show_invite(lobby_id)
 
 # --- achievements and statistics (kept on the device) --------------------------------------------------------------
 func getAchievement(api_name: String) -> Dictionary:
@@ -104,18 +126,33 @@ func resetAllStats(achievements_too: bool) -> bool:
 		p.reset_stats(achievements_too)
 	return true
 
-# --- lobbies: never available (online play is disabled in this port) -----------------------------------------------
-func createLobby(_lobby_type: int, _max_members: int) -> void:
-	pass
+# --- lobbies (PortNet) ---------------------------------------------------------------------------------------------
+func createLobby(_lobby_type: int, max_members: int) -> void:
+	var net := _net()
+	if net:
+		net.host_lobby(max_members)
+	else:
+		lobby_created.emit.call_deferred(2, 0)
 
-func joinLobby(_lobby_id: int) -> void:
-	pass
+func joinLobby(lobby_id: int) -> void:
+	var net := _net()
+	if net:
+		net.join_lobby(lobby_id)
+	else:
+		lobby_joined.emit.call_deferred(lobby_id, 0, false, CHAT_ROOM_ENTER_RESPONSE_ERROR)
 
 func leaveLobby(_lobby_id: int) -> void:
-	pass
+	var net := _net()
+	if net:
+		net.leave_lobby()
 
 func requestLobbyList() -> void:
-	pass
+	var net := _net()
+	var ids := []
+	if net:
+		for l in net.lobbies():
+			ids.append(l.lobby)
+	lobby_match_list.emit.call_deferred(ids)
 
 func addRequestLobbyListDistanceFilter(_filter: int) -> void:
 	pass
@@ -124,13 +161,17 @@ func addRequestLobbyListStringFilter(_key: String, _value: String, _comparison: 
 	pass
 
 func setLobbyData(_lobby_id: int, _key: String, _value: String) -> bool:
-	return false
+	return true
 
-func setLobbyJoinable(_lobby_id: int, _joinable: bool) -> bool:
-	return false
+func setLobbyJoinable(_lobby_id: int, joinable: bool) -> bool:
+	var net := _net()
+	if net:
+		net.joinable = joinable
+	return net != null
 
 func setLobbyType(_lobby_id: int, _lobby_type: int) -> bool:
-	return false
+	return true
 
 func getLobbyOwner(_lobby_id: int) -> int:
-	return 0
+	var net := _net()
+	return net.owner_id if net else 0

@@ -132,6 +132,7 @@ def main():
     if a.dev:
         ours.update(collect(SRC_DEV, RES_PREFIX + "dev/"))
         autoloads.append(("PortTestDriver", "dev/test_driver.gd"))
+        autoloads.append(("PortNetDriver", "dev/net_driver.gd"))
 
     pb = ProjectBinary(pck.read("res://project.binary"))
     first_game_autoload = next(k for k in pb.keys() if k.startswith("autoload/"))

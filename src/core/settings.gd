@@ -18,11 +18,14 @@
 ##                  lod_threshold   = "" | 0 .. 16                   (mesh LOD threshold in pixels; Godot default 1)
 ##                  lod_bias_cap    = "" | 0 | number                (cap for per-object LOD bias; 0 = as made)
 ##   An empty value (or a missing key) means "as the preset says". Read once at start.
+##   multiplayer.ini nickname   = the name other players see ("" = "Player" plus 4 digits of the player id)
+##                   lan        = on | off                       (look for and announce games on the local network)
 extends Node
 
 const DEFAULTS := {
 	"graphics": {"preset": "auto", "shadow_distance": "", "omni_shadows": "", "shadow_softness": "",
 			"render_scale": "", "fps_cap": "", "shadow_refresh": "", "min_render_scale": "", "lod_threshold": "", "lod_bias_cap": ""},
+	"multiplayer": {"nickname": "", "lan": "on"},
 }
 
 var config_dir := "user://config"

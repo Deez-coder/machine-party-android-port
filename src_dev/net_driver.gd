@@ -1,0 +1,222 @@
+## PortNetDriver - DEV BUILDS ONLY, never in a user's install. Original code, GPL-3.0-or-later.
+##
+## Drives the game's own online flow for multiplayer tests between copies of the game (PC + PC, PC + phone):
+##   host: <exe> -- --net=host --net-players=2 --net-out=C:/x/lobby.txt --port-player=Host
+##   join: <exe> -- --net=join --net-lobby=lan|<18 digits>|file:C:/x/lobby.txt --port-player=Guest
+## Optional: --net-seconds=40 (time in the first minigame's play state before reporting and quitting),
+##           --net-timeout=240.
+## The host opens a lobby through the main menu's own lobby scene, writes the room code to --net-out, waits until
+## --net-players are in, skips the intro and presses Start. Every copy presses Ready on briefing screens and, while a
+## minigame is playing, turns its stick in a circle and pulses action_1. Every 5 s it prints the scene, the minigame
+## state, the connected peers and how many players controlled by other copies moved since the last report: proof that
+## state replicates. "[net] result:" at the end.
+extends Node
+
+var args := {}
+var role := ""
+var t := 0.0
+var phase := "menu"
+var play_t := -1.0
+var seconds := 40.0
+var timeout := 240.0
+var _report_t := 0.0
+var _last_pos := {}                 # node instance id -> position
+var _remote_moves := 0
+var _ready_t := 0.0
+var _lobby_written := false
+var _start_t := -1.0
+
+
+func _ready() -> void:
+	var raw := Array(OS.get_cmdline_user_args())
+	if raw.is_empty() and FileAccess.file_exists("user://net_args.txt"):   # phones: written with adb run-as
+		raw = Array(FileAccess.get_file_as_string("user://net_args.txt").strip_edges().split(" ", false))
+	for a in raw:
+		if a.begins_with("--"):
+			var kv: PackedStringArray = String(a).substr(2).split("=", true, 1)
+			args[kv[0]] = kv[1] if kv.size() > 1 else "true"
+	role = args.get("net", "")
+	if role.is_empty():
+		set_process(false)
+		return
+	seconds = float(args.get("net-seconds", "40"))
+	timeout = float(args.get("net-timeout", "240"))
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	print("[net] driver: %s" % role)
+
+
+func _process(delta: float) -> void:
+	t += delta
+	if t > timeout:
+		_finish("timeout in " + phase)
+		return
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	GameManager.game_focused = true
+	var file := scene.scene_file_path.get_file()
+	_report_t += delta
+	if _report_t >= 5.0:
+		_report_t = 0.0
+		_report(scene)
+	match phase:
+		"menu":
+			if file == "main_menu.tscn" and t > 4.0:
+				var menu := _find_script(scene, "/main_menu.gd")
+				if menu:
+					_leave_menu(menu)
+		"lobby":
+			if role == "host":
+				_host_lobby(scene)
+		_:
+			pass
+	if file == "game.tscn" or phase == "game":
+		phase = "game"
+		_drive_game(scene, delta)
+
+
+func _leave_menu(menu: Node) -> void:
+	if role == "host":
+		GameManager.host_game = true
+		GameManager.custom_game = false
+		GameManager.arcade_game = false
+	else:
+		var id := _lobby_to_join()
+		if id <= 0:
+			return
+		GameManager.join_lobby_id = id
+		GameManager.host_game = false
+		GameManager.custom_game = false
+	print("[net] t=%.1f opening the lobby scene as %s" % [t, role])
+	phase = "lobby"
+	menu.switch_to_lobby_scene()
+
+
+static func _find_script(n: Node, suffix: String) -> Node:
+	if n.get_script() and String(n.get_script().resource_path).ends_with(suffix):
+		return n
+	for c in n.get_children():
+		var f := _find_script(c, suffix)
+		if f:
+			return f
+	return null
+
+
+func _lobby_to_join() -> int:
+	var l: String = args.get("net-lobby", "lan")
+	if l == "lan":
+		var net := get_node(^"/root/PortNet")
+		if net._browsing == 0:
+			net.start_browsing()
+		for f in net.lobbies():
+			if f.joinable and f.compatible:
+				net.stop_browsing()
+				return int(f.lobby)
+		return 0
+	if l.begins_with("file:"):
+		var p := l.trim_prefix("file:")
+		return int(FileAccess.get_file_as_string(p).strip_edges()) if FileAccess.file_exists(p) else 0
+	return int(l)
+
+
+func _host_lobby(scene: Node) -> void:
+	var nm := get_node(^"/root/NetworkManager")
+	if nm.active_backend == null:
+		return
+	var id: int = nm.active_backend.lobby_id
+	if id > 0 and not _lobby_written:
+		_lobby_written = true
+		print("[net] lobby %d" % id)
+		if args.has("net-out"):
+			var f := FileAccess.open(args["net-out"], FileAccess.WRITE)
+			f.store_line(str(id))
+			f.close()
+	var want := int(args.get("net-players", "2"))
+	if nm.active_backend.connected_players.size() >= want:
+		if _start_t < 0.0:
+			_start_t = t
+			print("[net] t=%.1f %d players in the lobby" % [t, want])
+		elif t - _start_t > 3.0:
+			Globals.skipping_intro_cutscene = true
+			var lh = scene.get("lobby_handler")
+			print("[net] t=%.1f pressing Start" % t)
+			lh.start_pressed.emit()
+			phase = "starting"
+
+
+func _drive_game(scene: Node, delta: float) -> void:
+	var state := _state_name(scene)
+	_ready_t += delta
+	if _ready_t > 2.0:
+		_ready_t = 0.0
+		_press_ready(scene)
+	if state.contains("Play"):
+		if play_t < 0.0:
+			play_t = t
+			print("[net] t=%.1f playing (%s)" % [t, state])
+		var ang := t * 1.7 + (0.0 if role == "host" else PI)
+		var v := Vector2(cos(ang), sin(ang))
+		_axis("left", maxf(-v.x, 0.0))
+		_axis("right", maxf(v.x, 0.0))
+		_axis("up", maxf(-v.y, 0.0))
+		_axis("down", maxf(v.y, 0.0))
+		if fmod(t, 1.3) < 0.15:
+			Input.action_press("action_1")
+		else:
+			Input.action_release("action_1")
+		if t - play_t > seconds:
+			_finish("ok")
+
+
+func _press_ready(scene: Node) -> void:
+	for n in scene.find_children("*", "", true, false):
+		if n.get("button_ready") is Button and n.get("players_ready") != null:
+			var b: Button = n.button_ready
+			var me := multiplayer.get_unique_id()
+			var ready: Dictionary = n.players_ready
+			if b.is_visible_in_tree() and not b.disabled and not ready.get(me, false):
+				b.pressed.emit()
+			return
+
+
+func _axis(action: String, s: float) -> void:
+	if not InputMap.has_action(action):
+		return
+	if s > 0.05:
+		Input.action_press(action, s)
+	else:
+		Input.action_release(action)
+
+
+func _state_name(scene: Node) -> String:
+	for n in scene.find_children("*", "", true, false):
+		if n.get("current_state") is Node and n.get_parent() and n.get_parent().scene_file_path.contains("minigames"):
+			return String(n.current_state.name)
+	return "-"
+
+
+func _report(scene: Node) -> void:
+	var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 0
+	var moved := 0
+	var remote := 0
+	for n in scene.find_children("*", "CharacterBody3D", true, false):
+		var b := n as Node3D
+		if b.get_multiplayer_authority() == me or b.get_multiplayer_authority() == 1 and me == 1:
+			continue
+		remote += 1
+		var id := b.get_instance_id()
+		if _last_pos.has(id) and b.global_position.distance_to(_last_pos[id]) > 0.05:
+			moved += 1
+		_last_pos[id] = b.global_position
+	_remote_moves += moved
+	print("[net] t=%.0f %s phase=%s state=%s peers=%s players=%d remote bodies=%d moved=%d fps=%d" % [t,
+			scene.scene_file_path.get_file(), phase, _state_name(scene),
+			multiplayer.get_peers() if multiplayer.has_multiplayer_peer() else [],
+			PlayerManager.player_presences.size(), remote, moved, Engine.get_frames_per_second()])
+
+
+func _finish(status: String) -> void:
+	set_process(false)
+	print("[net] result: %s, %s, remote movements seen %d, peers %s" % [role, status, _remote_moves,
+			multiplayer.get_peers() if multiplayer.has_multiplayer_peer() else []])
+	get_tree().quit()

@@ -34,3 +34,23 @@ Wi-Fi with discovery, or by typing the host's address. No relay server of ours e
 
 Open questions for later: PC <-> phone play (needs a desktop build of the port), voice chat (the game's VOIP buses
 are online-only; keep off at first).
+
+## Step 1 done: local network (2026-12-03)
+
+- Hook: the game's lobby scene always uses its **Steam backend**; our Steam stub (`steamInitEx` succeeds when PortNet
+  is loaded) answers the lobby calls and our `SteamMultiplayerPeer` (a `MultiplayerPeerExtension`) carries the
+  traffic. No game script is changed. The peer can hold several connections (local players now, internet players
+  through WebRTC next) and forwards Godot's packets; SceneMultiplayer relays between clients through the host.
+- `src/net/session.gd` (autoload PortNet, before Steam): ENet server on UDP 47620 (up to 47629), announcements by
+  UDP broadcast to 47630 once a second (limited broadcast, each private /24's broadcast address, and loopback for two
+  copies on one PC), lobby id = 18 random digits (the game's "copy lobby ID" button copies it), random player id per
+  device, nickname from multiplayer.ini. Joining by code listens up to 6 s for that lobby.
+- `src/net/join_menu.gd` (PortJoinMenu): the main menu's Join opens a list of games on this network plus "join with
+  copied code" (a room code or a host's IP address). The lobby's invite button copies and shows the code.
+- Android: `android/java/port/net/NetLock.java` (multicast lock while listening, low-latency Wi-Fi lock while in a
+  lobby), engine patch 0017 (INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_MULTICAST_STATE,
+  WAKE_LOCK).
+- Tests (`src_dev/net_driver.gd`, `--net=host|join`): two PC copies; S24 Ultra hosting + PC joining; PC hosting + S24
+  joining. Each time: lobby found by announcement, joined, host started, both reached the first minigame (Exploding
+  Collar Race) and saw the other player move; phone at 60 fps. Some "node not found" errors while the slower copy
+  loads the minigame (load-order noise in Godot's multiplayer; to compare with the original online game later).

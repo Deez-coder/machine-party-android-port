@@ -68,6 +68,7 @@ def payload(dev: bool) -> dict[str, bytes]:
     if dev:
         files.update(collect(os.path.join(ROOT, "src_dev"), "assets/payload/port/dev/"))
         autoloads["autoloads"].append({"name": "PortTestDriver", "script": "dev/test_driver.gd"})
+        autoloads["autoloads"].append({"name": "PortNetDriver", "script": "dev/net_driver.gd"})
     files["assets/payload/autoloads.json"] = json.dumps(autoloads, indent=2).encode("utf-8")
     return files
 
