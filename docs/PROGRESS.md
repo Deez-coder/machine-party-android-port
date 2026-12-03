@@ -219,4 +219,8 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
 - Later the same day: reconnect hold (20 s, PC tests), microphone choice, ntfy.sh backup meeting point, and the
   launcher's first real run on the phone (fixed an out-of-memory bug in the converter; setup takes about 3 s; refresh
   after an app update works). Details: docs/LAUNCHER.md, docs/MULTIPLAYER_NOTES.md.
+- Test build for other players: `.work/share/PartyPort-0.1.0-test1.apk` (debug template, local test key, no dev
+  driver; checked: no game files, no personal strings; installed on the S24, refresh and start fine) with tester notes
+  `.work/share/HOW-TO-TEST.txt`. Version name 0.1.0-test1 (engine/build_android.bat), code 1. The official release
+  needs the release template and the user's own key; testers then uninstall the test build first.
 
