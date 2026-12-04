@@ -4,6 +4,7 @@ Adapted from Buckdroid Roulette's tools/audit_repo.py.
     python tools/audit_repo.py            # checks files staged for commit (git diff --cached)
     python tools/audit_repo.py --all      # checks every tracked file (for CI)
     python tools/audit_repo.py --apk X    # checks every entry of a built launcher APK (for CI)
+    python tools/audit_repo.py --history  # checks every file version in every commit (before publishing, CI)
 
 Checks every file for:
   - forbidden extensions (game data, Godot exports, compiled scripts, binaries, keystores)
@@ -63,8 +64,8 @@ def check_bytes(name: str, data: bytes):
         problems.append("forbidden file type")
     if len(data) > MAX_BYTES:
         problems.append(f"too large ({len(data) // 1024} KB)")
-    if data[:4] in MAGIC:
-        problems.append(f"looks like {MAGIC[data[:4]]}")
+    if data[:4] in MAGIC and not (norm.startswith("res/") and data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
+        problems.append(f"looks like {MAGIC[data[:4]]}")   # (an APK's own res/ icons are WebP, also RIFF)
     if ext in SOURCE_EXT:
         head = "\n".join(data.decode("utf-8", "replace").splitlines()[:PROVENANCE_LINES]).lower()
         if not any(p in head for p in PROVENANCE):
@@ -92,6 +93,24 @@ def main():
                     print(f"FAIL {apk}!{n}: {problem}")
                     bad += 1
         print(f"audit: {len(names)} APK entries checked, {bad} problem(s)")
+        sys.exit(1 if bad else 0)
+    if "--history" in sys.argv:
+        # Every file version in every commit of every branch (each distinct blob once): what a push would publish.
+        revs = subprocess.run(["git", "rev-list", "--all"], capture_output=True, text=True, check=True).stdout.split()
+        seen = set()
+        for rev in revs:
+            tree = subprocess.run(["git", "ls-tree", "-r", rev], capture_output=True, text=True, check=True).stdout
+            for line in tree.splitlines():
+                meta, path = line.split("\t", 1)
+                sha = meta.split()[2]
+                if (sha, path) in seen:
+                    continue
+                seen.add((sha, path))
+                data = subprocess.run(["git", "cat-file", "blob", sha], capture_output=True, check=True).stdout
+                for problem in check_bytes(path, data):
+                    print(f"FAIL {path} ({sha[:8]}, in {rev[:8]}): {problem}")
+                    bad += 1
+        print(f"audit: {len(revs)} commits, {len(seen)} file versions checked, {bad} problem(s)")
         sys.exit(1 if bad else 0)
     checked = files("--all" in sys.argv)
     for p in checked:

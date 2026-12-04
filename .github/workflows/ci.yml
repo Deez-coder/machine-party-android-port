@@ -1,0 +1,32 @@
+# Party Port CI - original code, GPL-3.0-or-later.
+# Runs on made-up data only: no game files exist here, and none may ever be added.
+#   audit       every tracked file, and every file version in the whole history (game content, secrets, provenance)
+#   selftest    PCK read/write round trip on an invented pack, patch files, sources
+#   python      every tool byte-compiles
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the history audit needs every commit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Audit the files
+        run: python tools/audit_repo.py --all
+      - name: Audit the whole history
+        run: python tools/audit_repo.py --history
+      - name: Self-test on made-up data
+        run: python tools/ci_selftest.py
+      - name: Byte-compile the tools
+        run: python -m compileall -q tools

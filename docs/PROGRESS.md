@@ -255,3 +255,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   debug snapshot; pressing it still to be tried by the user (stairs minigame). New app icon from the user's art.
   Build 0.1.0-test7. Repo created by the user: github.com/Deez-coder/machine-party-android-port (not pushed yet).
 
+- Repo setup (2026-12-04): README.md (official-source warning, own-the-game, buy link, not-affiliated, how it works,
+  features, AI note, credits, license), CI (`.github/workflows/ci.yml`: audit of every file and of the whole history,
+  `tools/ci_selftest.py` on made-up data, tools byte-compile), `tools/audit_repo.py --history`. History audit before
+  the first push: 0 problems. APK audit of test7: 0 problems (the APK's own WebP icons are no longer flagged).
