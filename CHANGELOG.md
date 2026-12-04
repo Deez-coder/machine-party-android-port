@@ -48,6 +48,11 @@ docs/PERFORMANCE.md 2b.
   shadows within 16 m of the camera, hard shadows, 85% 3D resolution, 30 fps.
 - **Shadow distance never applies in Knife at the Office**: its walls' shadows hide other players (fog of war); a
   cut-off let light through walls and showed what the game hides.
+- **Mine pings show on phones** (Exploding Collar Race, Mobile renderer only): a mesh there takes at most 8 omni
+  lights, ranked by distance over range × energy, so the field's six floodlights always beat a mine's 2 m ping light
+  for the ground and the ping only lit the sonar ring. Each ping light now gets a red glow disc on the ground, its
+  size and colour, following the light's own fade. Lights at zero brightness are also hidden on that renderer so they
+  don't take any of the 8 places. *Why:* tester report, the ping was barely visible on the phone.
 - **Lights at zero brightness skip their shadow** until they light up again (every platform, no visible change).
 - **Views nobody can see are not rendered** (every platform, no visible change): the window's own 3D view while the
   local split-screen pictures cover the whole window (1, 2, 4 players), and the intermission screen's view while the

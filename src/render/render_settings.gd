@@ -267,6 +267,9 @@ func _on_node_added(node: Node) -> void:
 		node.tree_exiting.connect(func(): _split_rects.erase(node), CONNECT_ONE_SHOT)
 		return
 	var l := node as Light3D
+	if l != null and _mobile_renderer and not l is DirectionalLight3D and not _point_lights.has(l):
+		_point_lights.append(l)
+		l.tree_exiting.connect(_forget_point.bind(l), CONNECT_ONE_SHOT)
 	if l == null or not l.shadow_enabled or _lights.has(l):
 		return
 	_lights.append(l)
@@ -306,9 +309,102 @@ func _stats() -> String:
 	var idle := 0
 	for sv: SubViewport in _gated_views:
 		idle += int(sv.render_target_update_mode == SubViewport.UPDATE_DISABLED)
-	return "preset=%s shadow lights=%d paraboloid=%d distance=%d (kept: %d) parked=%d window_3d_skipped=%s gated_views_idle=%d/%d" % [
-			preset, _lights.size(), _n_paraboloid, _n_distance, _n_distance_skipped, _parked.size(), _root_3d_skipped,
-			idle, _gated_views.size()]
+	return "preset=%s shadow lights=%d paraboloid=%d distance=%d (kept: %d) parked=%d dark_hidden=%d/%d window_3d_skipped=%s gated_views_idle=%d/%d" % [
+			preset, _lights.size(), _n_paraboloid, _n_distance, _n_distance_skipped, _parked.size(), _hidden_dark.size(),
+			_point_lights.size(), _root_3d_skipped, idle, _gated_views.size()]
+
+
+## 5 (Mobile renderer only): a mesh there is lit by at most 8 omni and 8 spot lights, and lights switched to zero
+## brightness still take those places. Exploding Collar Race has ~80-100 mines, each with a red ping light at zero
+## until scanned, all over one big floor mesh: the scanned mine's light often wasn't among the 8 drawn, so the
+## ping looked very weak or missing on phones (fine on PC: Forward+ has no such limit). A light at zero brightness
+## is hidden (it then takes no place) and shown again the frame it brightens. Only lights we hid are shown again.
+var _mobile_renderer := RenderingServer.get_current_rendering_method() == "mobile"
+var _point_lights: Array[Light3D] = []
+var _hidden_dark := {}                  # instance id -> true while we keep a zero-brightness light hidden
+
+
+## 6 (Mobile renderer only): Exploding Collar Race's mine pings. A mesh there takes at most 8 omni lights, ranked by
+## distance to the mesh's centre over range x energy; the field's six floodlights (36 m, energy 19) always win the
+## ground's 8 places over a mine's 2 m ping light, so on phones the ping lit only small things next to it (the sonar
+## ring) and not the ground. On that renderer each ping light gets a red glow disc on the ground under it, its size
+## and colour, brightening and fading with the light's own energy (the game's tween), so it shows as on PC.
+const PING_GLOW_FULL := 10.0            # the game tweens the ping to this energy
+var _ping_glows := {}                   # light instance id -> MeshInstance3D
+var _glow_material: StandardMaterial3D
+
+
+func _is_ping_light(l: Light3D) -> bool:
+	if not l is OmniLight3D or l.shadow_enabled or l.name != &"PingLight":
+		return false
+	var s: Script = l.get_parent().get_script() if l.get_parent() else null
+	return s != null and String(s.get_global_name()) == "ExplodingCollarRaceMine"
+
+
+func _ping_glow(l: OmniLight3D) -> MeshInstance3D:
+	var id := l.get_instance_id()
+	var g: MeshInstance3D = _ping_glows.get(id)
+	if g != null and is_instance_valid(g):
+		return g
+	if _glow_material == null:
+		var grad := Gradient.new()
+		grad.set_color(0, Color(1, 1, 1, 1))
+		grad.set_color(1, Color(1, 1, 1, 0))
+		grad.add_point(0.45, Color(1, 1, 1, 0.55))
+		var tex := GradientTexture2D.new()
+		tex.gradient = grad
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 64
+		tex.height = 64
+		_glow_material = StandardMaterial3D.new()
+		_glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_glow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_glow_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_glow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_glow_material.albedo_texture = tex
+		_glow_material.vertex_color_use_as_albedo = false
+	g = MeshInstance3D.new()
+	g.name = "PortPingGlow"
+	var quad := PlaneMesh.new()
+	var reach := l.omni_range * 2.0
+	quad.size = Vector2(reach, reach)
+	g.mesh = quad
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.material_override = _glow_material.duplicate()
+	l.add_child(g)
+	g.position = Vector3(0.0, -l.position.y + 0.03, 0.0)      # on the ground under the light
+	_ping_glows[id] = g
+	return g
+
+
+func _update_ping_glow(l: Light3D) -> void:
+	var g := _ping_glow(l as OmniLight3D)
+	var k := clampf(l.light_energy / PING_GLOW_FULL, 0.0, 1.0)
+	var c := l.light_color
+	(g.material_override as StandardMaterial3D).albedo_color = Color(c.r, c.g, c.b, k)
+
+
+func _update_dark_lights() -> void:
+	for l in _point_lights:
+		if l.visible and _is_ping_light(l):
+			_update_ping_glow(l)
+		var id := l.get_instance_id()
+		if _hidden_dark.has(id):
+			if l.light_energy >= ZERO_ENERGY:
+				_hidden_dark.erase(id)
+				l.visible = true
+		elif l.visible and l.light_energy < ZERO_ENERGY:
+			_hidden_dark[id] = true
+			l.visible = false
+
+
+func _forget_point(l: Light3D) -> void:
+	_point_lights.erase(l)
+	_ping_glows.erase(l.get_instance_id())
+	if _hidden_dark.erase(l.get_instance_id()):
+		l.visible = true
 
 
 ## A light leaving the tree gets its own shadow setting back (it may enter again, e.g. a pooled effect).
@@ -439,6 +535,8 @@ func _texture_viewport(tex: ViewportTexture) -> SubViewport:
 func _process(delta: float) -> void:
 	_update_hidden_views()
 	_update_dynamic_resolution(delta)
+	if _mobile_renderer:
+		_update_dark_lights()
 	for l in _lights:
 		var id := l.get_instance_id()
 		var dark := l.light_energy < ZERO_ENERGY or not l.is_visible_in_tree()
