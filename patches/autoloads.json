@@ -46,6 +46,10 @@
       "script": "compat/game_fixes.gd"
     },
     {
+      "name": "PortBots",
+      "script": "bots/bots.gd"
+    },
+    {
       "name": "PortPerf",
       "script": "ui/perf_overlay.gd"
     },

@@ -24,6 +24,7 @@
 ##                   chat       = on | off                       (in-game chat, src/net/chat.gd)
 ##                   voice      = on | off      voice_mode = toggle | hold      voice_volume = 0 .. 2 (src/net/voice.gd)
 ##                   mic        = "" (the system's pick) or a microphone chosen in the chat box (saved by voice.gd)
+##                   bot_level  = easy | normal | hard  (the level of new computer players in local games, src/bots)
 extends Node
 
 const DEFAULTS := {
@@ -31,7 +32,7 @@ const DEFAULTS := {
 			"render_scale": "", "fps_cap": "", "shadow_refresh": "", "min_render_scale": "", "lod_threshold": "", "lod_bias_cap": "", "perf_overlay": "off", "perf_fps": "", "perf_frametime": "", "perf_cpu": "",
 			"perf_gpu": "", "perf_resolution": "", "perf_drawcalls": "", "perf_memory": "", "perf_ping": "", "perf_temperature": "",
 			"perf_battery": ""},
-	"multiplayer": {"nickname": "", "lan": "on", "chat": "on", "voice": "on", "voice_mode": "toggle", "voice_volume": "1.0", "mic": ""},
+	"multiplayer": {"nickname": "", "lan": "on", "chat": "on", "voice": "on", "voice_mode": "toggle", "voice_volume": "1.0", "mic": "", "bot_level": "normal"},
 }
 
 var config_dir := "user://config"

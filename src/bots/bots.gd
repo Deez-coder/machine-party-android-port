@@ -1,0 +1,371 @@
+## PortBots - original code, GPL-3.0-or-later.
+##
+## Computer players for local games, so one person can play alone (or fill empty seats). Written for Party Port after
+## looking at how a PC bot mod approached it; none of that mod's code or game-script edits are used. Instead:
+##   - A bot is a local player on a virtual controller (device BOT_DEVICE_BASE + n). It joins the local lobby through
+##     the lobby's own rejoin() path, so the game builds its player like any controller player's (set_local() marks
+##     the controller connected, which every minigame checks).
+##   - A bot "presses buttons" by sending InputEventAction events for its own device's actions ("40action_1",
+##     "40left", ...), the actions MultiplayerInput creates per device. The game reads them exactly as a pad's: rules,
+##     scoring and timing are the game's own. Scripts that read input in _unhandled_input get the events too.
+##   - Each minigame has a brain (src/bots/brains/<minigame>.gd) that only reads the game's state and decides what
+##     to press, with a reaction time and occasional mistakes by level (Easy, Normal, Hard). A minigame without a
+##     brain: the bot stands still.
+##   - Bots press "ready" in the lobby and on the briefing screens between minigames.
+##   - While a bot is in the game, achievements and statistics don't change (src/platform/steam_stub.gd asks
+##     blocks_achievements()): a bot's play must never unlock anything for the person.
+## Local play only. The lobby gets three buttons (src/bots/lobby_buttons.gd): add a bot, remove one, level.
+## multiplayer.ini bot_level = easy | normal | hard (the level new bots get; the lobby button changes it).
+extends Node
+
+const BOT_DEVICE_BASE := 40          # virtual devices 40..43 (touch pads are 14-15, the dev test driver 20+)
+const MAX_PLAYERS := 4
+const LEVELS := ["easy", "normal", "hard"]
+const BRAINS := {
+	"escalator_pit": "res://port/bots/brains/escalator_pit.gd",
+	"smoke_break": "res://port/bots/brains/smoke_break.gd",
+	"green_pea": "res://port/bots/brains/green_pea.gd",
+	"burn_recycle": "res://port/bots/brains/burn_recycle.gd",
+}
+const LobbyButtons := preload("res://port/bots/lobby_buttons.gd")
+
+## device -> {name, level}
+var bots := {}
+var level := "normal"
+var _brains := {}                    # device -> brain (RefCounted), for the current minigame
+var _brain_context := ""
+var _held := {}                      # "device|action" -> true (pressed and not yet released)
+var _lobby_hooked: Node = null
+var _blocked_logged := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var s := get_node_or_null(^"/root/PortSettings")
+	var v: String = s.get_value("multiplayer", "bot_level") if s else ""
+	if v in LEVELS:
+		level = v
+	get_tree().node_added.connect(_on_node_added)
+
+
+func has_bots() -> bool:
+	return not bots.is_empty()
+
+
+func is_bot_device(device: int) -> bool:
+	return bots.has(device)
+
+
+## True while bots take part in a local game (achievements and statistics stay as they are).
+func blocks_achievements() -> bool:
+	if bots.is_empty() or not GameManager.local_game:
+		return false
+	for dev in bots:
+		if PlayerManager.player_presences.has(dev):
+			if not _blocked_logged:
+				_blocked_logged = true
+				print("[port] bots: achievements and statistics paused while bots play")
+			return true
+	return false
+
+
+func set_level(l: String) -> void:
+	if not l in LEVELS:
+		return
+	level = l
+	for dev in bots:
+		bots[dev].level = l
+	var s := get_node_or_null(^"/root/PortSettings")
+	if s and s.has_method("save_value"):
+		s.save_value("multiplayer", "bot_level", l)
+
+
+# --- the local lobby ---------------------------------------------------------------------------------------------------
+func _on_node_added(n: Node) -> void:
+	if n.get_parent() == get_tree().root and String(n.scene_file_path).ends_with("local_lobby.tscn"):
+		_hook_lobby.call_deferred(n)
+
+
+func _hook_lobby(lobby: Node) -> void:
+	if not is_instance_valid(lobby):
+		return
+	_lobby_hooked = lobby
+	_forget_missing_bots(lobby)
+	var ui := LobbyButtons.new()
+	ui.bots = self
+	lobby.add_child(ui)                # goes away with the lobby
+
+
+## The lobby rejoins every player of the last game; bots that are no longer in it are forgotten.
+func _forget_missing_bots(lobby: Node) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(lobby):
+		return
+	var data: Dictionary = lobby.get("player_data") if lobby.get("player_data") != null else {}
+	var present := {}
+	for pid in data:
+		present[int(data[pid].get("device", -99))] = true
+	for dev in bots.keys():
+		if not present.has(dev):
+			bots.erase(dev)
+
+
+func lobby() -> Node:
+	return _lobby_hooked if is_instance_valid(_lobby_hooked) else null
+
+
+## Can a bot be added now: a person must be player 1 (the lobby's main player), and a seat must be free.
+func can_add() -> bool:
+	var l := lobby()
+	if l == null:
+		return false
+	var data: Dictionary = l.player_data
+	return data.has(0) and not is_bot_device(int(data[0].device)) and data.size() < MAX_PLAYERS
+
+
+func add_bot() -> bool:
+	if not can_add():
+		return false
+	var l := lobby()
+	var dev := -1
+	for i in MAX_PLAYERS:
+		if not bots.has(BOT_DEVICE_BASE + i):
+			dev = BOT_DEVICE_BASE + i
+			break
+	if dev < 0:
+		return false
+	_create_actions(dev)
+	var bot_name := "BOT %d" % (dev - BOT_DEVICE_BASE + 1)
+	bots[dev] = {"name": bot_name, "level": level}
+	l.rejoin({"device_id": dev, "using_joystick": true, "player_name": bot_name})
+	print("[port] bots: %s joined (%s)" % [bot_name, level])
+	_dress_and_ready.call_deferred(dev)
+	return true
+
+
+## The newest bot leaves.
+func remove_bot() -> bool:
+	var l := lobby()
+	if l == null or bots.is_empty():
+		return false
+	var newest := -1
+	for pid in l.player_data:
+		var dev := int(l.player_data[pid].device)
+		if is_bot_device(dev) and pid > newest:
+			newest = pid
+	if newest < 0:
+		return false
+	var dev := int(l.player_data[newest].device)
+	l.leave(newest)
+	l._on_player_ready_changed(newest, false)
+	bots.erase(dev)
+	print("[port] bots: %s left" % ("BOT %d" % (dev - BOT_DEVICE_BASE + 1)))
+	return true
+
+
+## The device's own copies of the game's actions, as MultiplayerInput makes them for a pad that connects (its own
+## function asks Godot for the pad's GUID first, which logs an error for a device that doesn't exist).
+func _create_actions(dev: int) -> void:
+	if InputMap.has_action("%daction_1" % dev):
+		return
+	var made := {}
+	for core in MultiplayerInput.core_actions:
+		var events := InputMap.action_get_events(core).filter(
+				func(e: InputEvent) -> bool: return e is InputEventJoypadButton or e is InputEventJoypadMotion)
+		if events.is_empty():
+			continue
+		var name := "%d%s" % [dev, core]
+		InputMap.add_action(name, InputMap.action_get_deadzone(core))
+		for e in events:
+			var copy: InputEvent = e.duplicate()
+			copy.device = dev
+			InputMap.action_add_event(name, copy)
+		made[core] = name
+	MultiplayerInput.device_actions[dev] = made
+
+
+func bot_count() -> int:
+	return bots.size()
+
+
+func _control_for(dev: int) -> Node:
+	var l := lobby()
+	if l == null:
+		return null
+	for pid in l.player_data:
+		if int(l.player_data[pid].device) == dev:
+			var controls: Array = l.local_lobby_player_controls
+			return controls[pid] if pid < controls.size() else null
+	return null
+
+
+## A random hat from the lobby's own list, then ready.
+func _dress_and_ready(dev: int) -> void:
+	await get_tree().process_frame
+	var c := _control_for(dev)
+	if c == null:
+		return
+	var hats = c.get("hats")
+	if hats is Array and hats.size() > 1:
+		c.customization_assigner.assign_hat(hats[randi_range(1, hats.size() - 1)])
+	c.set_player_ready(true)
+
+
+func _process(delta: float) -> void:
+	if bots.is_empty():
+		_release_all()
+		return
+	var l := lobby()
+	if l != null and l.is_inside_tree():
+		_lobby_tick(l)
+		return
+	_game_tick(delta)
+
+
+## Bots back in the lobby after a game: ready again (and dressed, the lobby resets hats on rejoin only if missing).
+func _lobby_tick(l: Node) -> void:
+	for dev in bots:
+		var c := _control_for(dev)
+		if c and c.get("active") and not c.get("is_ready"):
+			c.set_player_ready(true)
+
+
+# --- in the game -------------------------------------------------------------------------------------------------------
+func _game_tick(delta: float) -> void:
+	var game := get_tree().root.get_node_or_null(^"LocalGame")
+	if game == null:
+		_drop_brains()
+		return
+	_ready_on_briefing(game)
+	var context := _minigame_name(game)
+	if context != _brain_context:
+		_drop_brains()
+		_brain_context = context
+	if context == "" or not BRAINS.has(context):
+		return
+	if get_tree().paused or (has_node(^"/root/PauseMenu") and get_node(^"/root/PauseMenu").get("active")):
+		return
+	for dev in bots:
+		if not _brains.has(dev):
+			var player := _find_player(game, dev)
+			if player == null:
+				continue
+			var brain = load(BRAINS[context]).new()
+			brain.setup(self, dev, bots[dev].level, player, game)
+			_brains[dev] = brain
+			print("[port] bots: %s plays %s (%s)" % [bots[dev].name, context, bots[dev].level])
+		var b = _brains[dev]
+		if is_instance_valid(b.player):
+			b.tick(delta)
+
+
+func _minigame_name(game: Node) -> String:
+	var minigame := game.get_node_or_null(^"Minigame")
+	if minigame == null:
+		return ""
+	var intermission := game.get_node_or_null(^"intermission")
+	if intermission is Node3D and (intermission as Node3D).is_visible_in_tree():
+		return ""
+	var port_input := get_node_or_null(^"/root/PortInput")
+	for child in minigame.get_children():
+		var n := String(child.name)
+		if BRAINS.has(n) or (port_input and port_input.MINIGAMES.has(n)):
+			return n
+	return ""
+
+
+## The bot's player node: the node of the minigame whose player_presence is this device's.
+func _find_player(game: Node, dev: int) -> Node:
+	var minigame := game.get_node_or_null(^"Minigame")
+	if minigame == null:
+		return null
+	for n in minigame.find_children("*", "", true, false):
+		var pp = n.get("player_presence")
+		if pp is PlayerPresence and pp.device_id == dev:
+			return n
+	return null
+
+
+func _drop_brains() -> void:
+	if _brains.is_empty():
+		return
+	for dev in _brains:
+		if _brains[dev].has_method("summary"):
+			print("[port] bots: %s %s: %s" % [bots.get(dev, {}).get("name", dev), _brain_context, _brains[dev].summary()])
+	_brains.clear()
+	_release_all()
+
+
+## The briefing screen between minigames: "ready" is a toggle, so a bot presses it only while it shows not ready.
+var _briefing: Node
+var _briefing_cool := 0.0
+
+func _ready_on_briefing(game: Node) -> void:
+	_briefing_cool -= get_process_delta_time()
+	if _briefing_cool > 0.0:
+		return
+	_briefing_cool = 0.4
+	if not is_instance_valid(_briefing):
+		_briefing = null
+		for n in game.find_children("*", "", true, false):
+			if n.has_method("set_ready_rpc") and n.get("players_ready") != null:
+				_briefing = n
+				break
+	if _briefing == null:
+		return
+	var ready_map = _briefing.get("players_ready")
+	if not ready_map is Dictionary or ready_map.is_empty():
+		return
+	for dev in bots:
+		if ready_map.has(dev) and not ready_map[dev]:
+			tap(dev, "local_intermission_ready")
+
+
+# --- input: the bot's virtual controller --------------------------------------------------------------------------------
+func press(dev: int, action: String, strength := 1.0) -> void:
+	var a := StringName("%d%s" % [dev, action])
+	if not InputMap.has_action(a):
+		return
+	var e := InputEventAction.new()
+	e.action = a
+	e.pressed = true
+	e.strength = clampf(strength, 0.0, 1.0)
+	Input.parse_input_event(e)
+	_held["%d|%s" % [dev, action]] = true
+
+
+func release(dev: int, action: String) -> void:
+	var key := "%d|%s" % [dev, action]
+	if not _held.has(key):
+		return
+	_held.erase(key)
+	var e := InputEventAction.new()
+	e.action = StringName("%d%s" % [dev, action])
+	e.pressed = false
+	Input.parse_input_event(e)
+
+
+func is_held(dev: int, action: String) -> bool:
+	return _held.has("%d|%s" % [dev, action])
+
+
+## A short press: down now, up after `ms` (two frames at least, so "just pressed" is seen).
+func tap(dev: int, action: String, ms := 70) -> void:
+	press(dev, action)
+	get_tree().create_timer(ms / 1000.0, true, false, true).timeout.connect(func() -> void: release(dev, action))
+
+
+## The stick: x, y in -1..1 (y down), as the four direction actions with strengths.
+func stick(dev: int, v: Vector2) -> void:
+	for pair in [["left", -v.x], ["right", v.x], ["up", -v.y], ["down", v.y]]:
+		if pair[1] > 0.05:
+			press(dev, pair[0], pair[1])
+		elif is_held(dev, pair[0]):
+			release(dev, pair[0])
+
+
+func _release_all() -> void:
+	for key in _held.keys():
+		var parts: PackedStringArray = key.split("|")
+		release(int(parts[0]), parts[1])

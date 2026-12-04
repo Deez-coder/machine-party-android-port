@@ -162,6 +162,16 @@ docs/PERFORMANCE.md 2b.
   headset through AudioManager's communication device). *Why:* the user's request.
 - Launcher Multiplayer card: name, local network, chat, voice, talk mode, voice volume.
 
+### Bots (`src/bots`, autoload `PortBots`; docs/BOTS.md)
+- **Computer players for local games**: "+ BOT" / "- BOT" / "BOTS: <LEVEL>" in the local lobby (keys B / N) seat up
+  to three bots on virtual devices 40-43 through the lobby's own `rejoin()`; a bot presses its own device's actions
+  (`InputEventAction`), reads only what a person can see, and has Easy / Normal / Hard reaction times and mistake rates
+  (multiplayer.ini `bot_level`). Brains so far: Stairs, Smoke Break, Green Pea, Burn & Recycle; in the other minigames
+  bots stand still. Bots press "ready" on the briefing screen between minigames. *Why:* to play alone or fill seats.
+  The idea came from a PC mod; none of its code is used and no game script is changed.
+- **Achievements and statistics paused while a bot is in the game** (`src/platform/steam_stub.gd`). *Why:* a bot's
+  play must never unlock anything for the person.
+
 ### Performance overlay and reports (`src/ui/perf_overlay.gd`, autoload `PortPerf`; `android/java/port/perf/DeviceStats.java`)
 - **Performance overlay**: a list in the top left corner, one value per line with a short coloured label (FPS with 1%
   low, FRAME time with the slowest frame, CPU, GPU, RES, DRAWS, MEM, PING, TEMP with Android's throttling level, BATT).

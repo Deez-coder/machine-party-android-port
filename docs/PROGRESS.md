@@ -270,4 +270,11 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   template, not debuggable, no dev driver; signed with the test key, same certificate as the test builds
   (SHA-256 0ebfffd4...be60), so it installs over them; release WebRTC library with the /dev/urandom fix; APK audit
   0 problems). Not yet run on a phone (the user had no time); the release template was never started on a device.
-
+- 2026-12-04: release 1.0.0 run on the user's phone: OK.
+- 2026-12-04: **bots** started (docs/BOTS.md), from the idea of a PC mod the user has (its code not used): PortBots,
+  lobby buttons, brains for Stairs, Smoke Break, Green Pea, Burn & Recycle; achievements paused while bots play.
+  PC test (test driver `--bots=... --bot-count=3 --bot-level=normal`): 3 bots join, ready up, play all four in a row,
+  0 script errors. Normal level, one run: Stairs 21-61 right / 2-3 wrong presses; Smoke Break 8 drags, no choke;
+  Burn & Recycle 78-118 right / 6-7 wrong; Green Pea stabs and eats (the user watched it). Bot actions are made by
+  PortBots itself (MultiplayerInput's own function logs a GUID error for a device that doesn't exist). Not yet tried
+  on a phone. Next: brains for the other 13 minigames (mid-size ones first, then Knife at the Office and Duck Hunt).

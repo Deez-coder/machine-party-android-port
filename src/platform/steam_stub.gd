@@ -95,7 +95,14 @@ func getAchievement(api_name: String) -> Dictionary:
 	var p := _platform()
 	return {"ret": true, "achieved": p != null and p.is_achievement_unlocked(api_name)}
 
+## Bots in a local game: achievements and statistics stay as they are (src/bots/bots.gd).
+func _bots_block() -> bool:
+	var b := get_node_or_null(^"/root/PortBots")
+	return b != null and b.blocks_achievements()
+
 func setAchievement(api_name: String) -> bool:
+	if _bots_block():
+		return true
 	var p := _platform()
 	if p:
 		p.unlock_achievement(api_name)
@@ -112,6 +119,8 @@ func getStatInt(stat_name: String) -> int:
 	return p.get_stat(stat_name) if p else 0
 
 func setStatInt(stat_name: String, value: int) -> bool:
+	if _bots_block():
+		return true
 	var p := _platform()
 	if p:
 		p.set_stat(stat_name, value)

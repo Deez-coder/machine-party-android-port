@@ -19,6 +19,12 @@
 ##   --play=EscalatorPit [--players=2]
 ## The same local game, but player 1 is touch player 1 (Godot joypad 14) and plays by hand; the other players are idle
 ## virtual controllers that only press "ready" on the briefing screens. Nothing is measured and it never quits.
+##
+## Bots mode, for checking PortBots without a person (PC):
+##   --bots=EscalatorPit,SmokeBreak --bot-count=3 --bot-level=normal [--seconds=400]
+## Opens the real local lobby with that playlist, seats an idle keyboard player as player 1 (it only presses ready),
+## adds the bots with PortBots' own add_bot() and lets the game run; PortBots logs each bot's result per minigame.
+## Quits when the game is back in the lobby or after --seconds.
 extends Node
 
 const DEVICE_BASE := 20
@@ -29,6 +35,8 @@ var args := {}
 var players := 2
 var bench := ""
 var play_mode := false
+var bots_mode := false
+var _bots_phase := 0
 var warmup := 8.0
 var seconds := 30.0
 var out_path := ""
@@ -55,6 +63,12 @@ func _ready() -> void:
 			var kv: PackedStringArray = String(a).substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1] if kv.size() > 1 else "true"
 	bench = args.get("bench", "")
+	if args.has("bots"):
+		bots_mode = true
+		timeout = float(args.get("seconds", "400"))
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		print("[bench] bots test: %s, %s bots, %s" % [args["bots"], args.get("bot-count", "3"), args.get("bot-level", "normal")])
+		return
 	if args.has("play"):
 		bench = args["play"]
 		play_mode = true
@@ -102,6 +116,9 @@ func _apply_display() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	if bots_mode:
+		_bots_process()
+		return
 	if int(t * 2.0) != int((t - delta) * 2.0):
 		_apply_display()
 	if int(t / 5.0) != int((t - delta) / 5.0):
@@ -626,3 +643,82 @@ func _finish(status: String) -> void:
 				freed += 1
 		print("[bench] freed %d out-of-tree player presences before quitting" % freed)
 	get_tree().quit()
+
+
+# --- bots mode ---------------------------------------------------------------------------------------------------------
+func _bots_process() -> void:
+	if t > timeout:
+		print("[bench] bots test: time is up")
+		get_tree().quit()
+		set_process(false)
+		return
+	GameManager.game_focused = true
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	var path := String(scene.scene_file_path)
+	match _bots_phase:
+		0:
+			if path.ends_with("main_menu.tscn") and t > 3.0:
+				GameManager.custom_game = true
+				GameManager.arcade_game = false
+				GameManager.custom_shuffled = false
+				Globals.session_playlist.clear()
+				for n in String(args["bots"]).split(",", false):
+					var id: int = Globals.MinigameIdentifier.get(n, -1)
+					if id >= 0:
+						Globals.session_playlist.append(MinigameListResource.create(id, 1))
+				get_tree().change_scene_to_file("res://scenes/local_lobby/local_lobby.tscn")
+				_bots_phase = 1
+				_phase_t = t
+		1:
+			if path.ends_with("local_lobby.tscn") and t - _phase_t > 3.0:
+				var bots := get_node(^"/root/PortBots")
+				bots.set_level(args.get("bot-level", "normal"))
+				scene.rejoin({"device_id": -1, "using_joystick": false, "player_name": "TESTER"})
+				for i in int(args.get("bot-count", "3")):
+					bots.add_bot()
+				_bots_phase = 2
+				_phase_t = t
+		2:
+			if t - _phase_t > 1.5:
+				var c = scene.local_lobby_player_controls[0]
+				c.set_player_ready(true)
+				print("[bench] bots test: lobby has %d players, countdown" % scene.player_data.size())
+				_bots_phase = 3
+		3:
+			if path.ends_with("local_game.tscn"):
+				_bots_phase = 4
+				print("[bench] bots test: game started")
+		4:
+			_ready_keyboard_player()
+			if int(t) % 10 == 0 and int(t - get_process_delta_time()) % 10 != 0:
+				var game := get_tree().root.get_node_or_null(^"LocalGame")
+				print("[bench] t=%.0f bots test: scene=%s fps=%d" % [t, path.get_file(), Engine.get_frames_per_second()])
+			if path.ends_with("local_lobby.tscn"):
+				print("[bench] bots test: back in the lobby, done")
+				get_tree().quit()
+				set_process(false)
+
+
+var _phase_t := 0.0
+var _kb_cool := 0.0
+
+## The idle keyboard player (device -1) presses "ready" on briefing screens (a toggle: only while it shows not ready).
+func _ready_keyboard_player() -> void:
+	_kb_cool -= get_process_delta_time()
+	if _kb_cool > 0.0:
+		return
+	_kb_cool = 0.5
+	var ready_map = _briefing_ready_map()
+	if ready_map is Dictionary and ready_map.has(-1) and not ready_map[-1]:
+		var e := InputEventAction.new()
+		e.action = &"local_intermission_ready"
+		e.pressed = true
+		Input.parse_input_event(e)
+		get_tree().create_timer(0.08).timeout.connect(func() -> void:
+			var u := InputEventAction.new()
+			u.action = &"local_intermission_ready"
+			u.pressed = false
+			Input.parse_input_event(u))
+
