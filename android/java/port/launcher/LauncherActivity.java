@@ -419,6 +419,8 @@ public class LauncherActivity extends KitActivity {
                     "Auto: with one touch player, the controls hide while a controller is used and come back at the next touch."));
             t.addView(slider(c, "touch_opacity", "Opacity", 10, 100, 5, 45, "%", 0.01f, null));
             t.addView(slider(c, "touch_scale", "Size", 60, 160, 5, 100, "%", 0.01f, null));
+            t.addView(toggle(c, "dpad", "D-pad", "on", "off", "on",
+                    "A d-pad above the stick, for moves one press at a time (menus, the stairs minigame)."));
             t.addView(toggle(c, "haptics", "Vibration", "on", "off", "on", "Short vibrations on button presses and from the game."));
         }
         content.addView(t);

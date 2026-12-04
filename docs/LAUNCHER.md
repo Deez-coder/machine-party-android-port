@@ -44,7 +44,7 @@ Status in `<external files>/convert_status.json`; the Game page shows progress i
 - `tools/package_apk.py`: the app APK (template + icon + payload + command line, privacy scrub, signed; `--dev` adds
   the test driver for phone benches, never published). `engine/build_android.bat` builds the template with the app's
   package and version.
-- `tools/make_icon.py` -> `android/icon/`: the app icon (original art: a gamepad with confetti, the launcher's colours).
+- `tools/make_icon.py` -> `android/icon/`: the app icon, built from `android/icon/source.jpg` (the project owner's art).
 - Benches: `tools/phone_bench.py` reads each APK's package and starts the game directly (GodotAppLauncher, exported
   without a home-screen entry).
 

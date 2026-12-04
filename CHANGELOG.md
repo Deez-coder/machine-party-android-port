@@ -87,6 +87,12 @@ docs/PERFORMANCE.md 2b.
 - **Focus**: `GameManager.game_focused` follows Android's app focus / resume (the game ignores all input while it is
   false and only set it from window focus events).
 
+- **Touch d-pad** (`android/java/port/touch/TouchPad.java`, `TouchRenderer.java`; controls.ini `dpad = on | off`,
+  launcher Controls > D-pad, default on): a d-pad above the stick, shown wherever the stick is. It sends Godot's d-pad
+  buttons (11-14), which the game maps to the same up/down/left/right actions as the stick; four directions, the
+  dominant one under the finger, sliding changes direction, nothing in the small centre. *Why:* the user found
+  minigames that react to single presses hard with the stick, such as the stairs minigame (`escalator_pit`, which
+  reads "just pressed" up/down/left/right).
 ### Settings overrides (`patches/versions.json` `overrides.common`)
 - `application/config/use_custom_user_dir` + `custom_user_dir_name = MachinePartyAndroidPort`: our data never mixes
   with the PC game's saves.
@@ -123,6 +129,8 @@ docs/PERFORMANCE.md 2b.
 - **Required texts**: "you need your own copy from Steam", the not-affiliated notice, a Steam store link, the license
   scope. The app never connects to Steam or the game's online services.
 
+- **New app icon** (`android/icon/source.jpg`, the project owner's art; `tools/make_icon.py` now builds the adaptive,
+  themed and legacy icons from it): the art at 64 % on its own dark colour so launcher masks keep the frame.
 ### Multiplayer (`src/net`, `src/platform/steam_stub.gd`, engine patches 0017-0018; docs/MULTIPLAYER_NOTES.md)
 - **Local network play**: the game's lobby scene runs unchanged on its Steam backend; our Steam stub answers its lobby
   calls with PortNet (`src/net/session.gd`): ENet on UDP 47620, announcements on 47630, 18-digit room codes. The main

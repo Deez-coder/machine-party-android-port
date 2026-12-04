@@ -17,6 +17,7 @@
  * controls.ini (<external files>/config/, read at start and again when it changes, about once a second):
  *   touch = auto | on | off       auto: with one touch player, the controls hide while a real controller is used
  *   touch_players = 0 | 1 | 2     touch_opacity = 0.1..1 (0.45)   touch_scale = 0.6..1.6 (1.0)   haptics = on | off
+ *   dpad = on | off               a d-pad above the stick (Godot's d-pad buttons), shown wherever the stick is
  * The small ring at the top centre hides the controls for this session (touches then do nothing).
  *
  * GodotApp (engine patch 0015) calls attach() in onCreate, connect() once Godot's main loop runs, and controllerUsed()
@@ -56,6 +57,11 @@ public final class TouchPad extends View {
     static final int[] JOY = {0, 1, 2, 3, -1 - 4, -1 - 5, 9, 10, 6, 4};   /* A B X Y, axis 4 / 5, LB RB, Start, Back */
     static final int[] ICON = {20, 21, 22, 23, 24, 25, 26, 27, 28, 29};
     static final int B_S = 0, B_E = 1, B_W = 2, B_N = 3;
+    /* The d-pad (shown with the stick, above it): directions 1 up 2 down 3 left 4 right, sent as Godot's d-pad buttons
+     * (11-14), which the game maps to the same up/down/left/right actions as the stick. Held directions use bits
+     * DPAD_BIT.. of the pad's button mask. */
+    static final int DPAD_BIT = NB;
+    static final int[] DPAD_JOY = {11, 12, 13, 14};
 
     static volatile TouchPad instance;
     static volatile int controls = MOVE | SOUTH | EAST | START;
@@ -71,7 +77,8 @@ public final class TouchPad extends View {
     int players = 2;
     float opacity = 0.45f, scale = 1f;
     boolean haptics = true;
-    boolean snapshots;                             /* debug_snapshot = on: draw to <files>/touch_<controls>.png on each change */
+    boolean dpad = true;                           /* controls.ini dpad = on | off */
+    boolean snapshots;                            /* debug_snapshot = on: draw to <files>/touch_<controls>.png on each change */
     long iniTime = -1, iniCheckedAt;
     boolean hiddenByRing, hiddenByController;
     int connected;                                 /* pads announced to Godot */
@@ -80,9 +87,10 @@ public final class TouchPad extends View {
     final float[] left = new float[2], width = new float[2];
     final float[][] bx = new float[2][NB], by = new float[2][NB], br = new float[2][NB];
     final float[] sx = new float[2], sy = new float[2], sr = new float[2];
+    final float[] dpX = new float[2], dpY = new float[2], dpR = new float[2];   /* the d-pad's centre and radius */
     float W = 1, H = 1;
 
-    /* fingers: kind 1 stick, 3 button, 4 the ring, 5 ignored */
+    /* fingers: kind 1 stick, 3 button, 4 the ring, 5 ignored, 6 d-pad (button = direction 0..4) */
     static final class Finger { int id, kind, pad, button; float x0, y0, x, y; }
     final Finger[] fingers = new Finger[10];
     final int[] sentButtons = new int[2];
@@ -173,7 +181,7 @@ public final class TouchPad extends View {
     void controlsChanged() {
         int c = controls;
         for (Finger f : fingers) if (f.kind == 3 && (BIT[f.button] & c) == 0) f.kind = 5;   /* its button went away */
-        if ((c & MOVE) == 0) for (Finger f : fingers) if (f.kind == 1) f.kind = 5;
+        if ((c & MOVE) == 0) for (Finger f : fingers) if (f.kind == 1 || f.kind == 6) f.kind = 5;
         update();
         Log.i(TAG, "controls " + c);
         if (snapshots) snapshot(c);
@@ -206,6 +214,7 @@ public final class TouchPad extends View {
         opacity = clamp(num(ini.get("touch_opacity", "0.45"), 0.45f), 0.1f, 1f);
         scale = clamp(num(ini.get("touch_scale", "1.0"), 1f), 0.6f, 1.6f);
         haptics = !"off".equalsIgnoreCase(ini.get("haptics", "on"));
+        dpad = !"off".equalsIgnoreCase(ini.get("dpad", "on"));
         snapshots = "on".equalsIgnoreCase(ini.get("debug_snapshot", "off"));
         iniTime = ini.file.lastModified();
         layout();
@@ -255,7 +264,19 @@ public final class TouchPad extends View {
             set(p, 8, mid + (two ? 0.06f : 0.12f) * k, 0.07f * k, sm);  /* Start (keeps clear of the ring at the centre) */
             set(p, 9, mid - (two ? 0.06f : 0.12f) * k, 0.07f * k, sm);  /* Back */
             sx[p] = L + 0.17f * w; sy[p] = H - 0.30f * k; sr[p] = (two ? 0.11f : 0.13f) * k;
+            dpR[p] = (two ? 0.095f : 0.105f) * k;                     /* d-pad: above the stick's resting place */
+            dpX[p] = sx[p]; dpY[p] = sy[p] - sr[p] - 0.05f * k - dpR[p];
         }
+    }
+
+    boolean dpadShown() { return dpad && (controls & MOVE) != 0; }
+
+    /* The d-pad direction under (x, y): the dominant axis, nothing in the small centre (1 up 2 down 3 left 4 right). */
+    int dpadDir(int p, float x, float y) {
+        float ox = x - dpX[p], oy = y - dpY[p];
+        if (ox * ox + oy * oy < (0.22f * dpR[p]) * (0.22f * dpR[p])) return 0;
+        if (Math.abs(ox) > Math.abs(oy)) return ox < 0 ? 3 : 4;
+        return oy < 0 ? 1 : 2;
     }
     void set(int p, int b, float x, float y, float r) { bx[p][b] = x; by[p][b] = y; br[p][b] = r; }
 
@@ -306,7 +327,11 @@ public final class TouchPad extends View {
                 }
                 if (!shown()) { f.kind = 5; continue; }
                 int b = hitButton(f.pad, x, y);
+                float ox = x - dpX[f.pad], oy = y - dpY[f.pad];
                 if (b >= 0) { f.kind = 3; f.button = b; }
+                else if (dpadShown() && ox * ox + oy * oy < (1.2f * dpR[f.pad]) * (1.2f * dpR[f.pad])) {
+                    f.kind = 6; f.button = dpadDir(f.pad, x, y);
+                }
                 else if ((controls & MOVE) != 0 && x < left[f.pad] + width[f.pad] * 0.55f) {
                     boolean busy = false;                            /* one stick finger per player */
                     for (Finger g : fingers) if (g != f && g.kind == 1 && g.pad == f.pad) busy = true;
@@ -317,7 +342,7 @@ public final class TouchPad extends View {
                 if (f.kind == 3 && isFace(f.button)) {               /* rolling the thumb across the face buttons */
                     int b = hitButton(f.pad, x, y);
                     if (isFace(b)) f.button = b;
-                }
+                } else if (f.kind == 6) f.button = dpadDir(f.pad, x, y);   /* sliding to another direction */
             }
         }
         update();
@@ -333,6 +358,7 @@ public final class TouchPad extends View {
             for (Finger f : fingers) {
                 if (f.pad != p) continue;
                 if (f.kind == 3 && (BIT[f.button] & c) != 0) buttons |= 1 << f.button;
+                else if (f.kind == 6 && f.button > 0 && dpadShown()) buttons |= 1 << (DPAD_BIT + f.button - 1);
                 else if (f.kind == 1) {
                     float dx = (f.x - f.x0) / sr[p], dy = (f.y - f.y0) / sr[p], m = (float) Math.sqrt(dx * dx + dy * dy);
                     if (m > 1) { dx /= m; dy /= m; }
@@ -356,6 +382,8 @@ public final class TouchPad extends View {
         g.runOnRenderThread(() -> {
             for (int b = 0; b < NB; b++)
                 if ((changed >> b & 1) != 0 && JOY[b] >= 0) GodotLib.joybutton(dev, JOY[b], (now >> b & 1) != 0);
+            for (int d = 0; d < 4; d++)
+                if ((changed >> (DPAD_BIT + d) & 1) != 0) GodotLib.joybutton(dev, DPAD_JOY[d], (now >> (DPAD_BIT + d) & 1) != 0);
             if (a[0] != was[0]) GodotLib.joyaxis(dev, 0, a[0]);
             if (a[1] != was[1]) GodotLib.joyaxis(dev, 1, a[1]);
             if (a[2] != was[2]) GodotLib.joyaxis(dev, 4, a[2]);
@@ -391,6 +419,11 @@ public final class TouchPad extends View {
                 }
                 draw.ring(cv, x0, y0, sr[p], opacity, TouchRenderer.BASE_GREY);
                 draw.button(cv, 30, kx, ky, sr[p] * 0.46f, opacity, active);
+            }
+            if (dpadShown()) {
+                int dir = 0;
+                for (Finger f : fingers) if (f.kind == 6 && f.pad == p && f.button > 0) dir = f.button;
+                draw.dpad(cv, dpX[p], dpY[p], dpR[p], opacity, dir);
             }
         }
     }

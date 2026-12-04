@@ -65,6 +65,48 @@ public final class TouchRenderer {
         icon(c, icon, cx, cy, R);
     }
 
+    /* A d-pad: a cross of four arms with an arrow in each, centre (cx, cy), arm reach R; held = 1 up 2 down 3 left
+     * 4 right (0 none) shows that arm pressed (white fill, dark arrow), like a pressed button. */
+    final Path arm = new Path();
+    public void dpad(Canvas c, float cx, float cy, float R, float op, int held) {
+        float a = 0.34f * R, rad = 0.12f * R;
+        path.reset();
+        rect.set(cx - R, cy - a, cx + R, cy + a);
+        path.addRoundRect(rect, rad, rad, Path.Direction.CW);
+        arm.reset();
+        rect.set(cx - a, cy - R, cx + a, cy + R);
+        arm.addRoundRect(rect, rad, rad, Path.Direction.CW);
+        path.op(arm, Path.Op.UNION);
+        fill.setColor(grey(alpha(op), FILL));
+        c.drawPath(path, fill);
+        float io = Math.min(1f, op * 2f);
+        if (held > 0) {                                             /* the held arm, clipped out of the cross */
+            int s = c.save();
+            if (held == 1) c.clipRect(cx - a, cy - R, cx + a, cy - a);
+            else if (held == 2) c.clipRect(cx - a, cy + a, cx + a, cy + R);
+            else if (held == 3) c.clipRect(cx - R, cy - a, cx - a, cy + a);
+            else c.clipRect(cx + a, cy - a, cx + R, cy + a);
+            fill.setColor(grey(alpha(Math.min(1f, op * 1.6f)), 0xFF));
+            c.drawPath(path, fill);
+            c.restoreToCount(s);
+        }
+        ink.setStrokeWidth(0.09f * R);
+        ink.setColor(grey(alpha(io), 0xFF));
+        c.drawPath(path, ink);
+        float d = 0.64f * R, t = 0.17f * R;                         /* arrows: tip outward */
+        float[][] dir = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+        for (int i = 0; i < 4; i++) {
+            float ux = dir[i][0], uy = dir[i][1], px = cx + ux * d, py = cy + uy * d;
+            arm.reset();
+            arm.moveTo(px + ux * t, py + uy * t);
+            arm.lineTo(px - ux * t * 0.6f - uy * t, py - uy * t * 0.6f + ux * t);
+            arm.lineTo(px - ux * t * 0.6f + uy * t, py - uy * t * 0.6f - ux * t);
+            arm.close();
+            inkFill.setColor(held == i + 1 ? grey(alpha(io), INK_PRESSED) : grey(alpha(io), 0xFF));
+            c.drawPath(arm, inkFill);
+        }
+    }
+
     /* A thin ring: a stick's base or the on/off ring. */
     public void ring(Canvas c, float cx, float cy, float R, float op, int greyLevel) {
         ink.setStrokeWidth(0.12f * R);

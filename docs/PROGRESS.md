@@ -251,3 +251,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   while making the connection's certificate. Fixed in our own Android build of the library (`native/build_webrtc.bat`,
   mbedtls reads `/dev/urandom` on Android). Build 0.1.0-test6; on the S24 it starts and the library loads.
 - 2026-12-04: the Huawei tester confirmed test6 fixed it: he can join online games now.
+- 2026-12-04: touch d-pad above the stick (launcher toggle, default on), checked drawn on the S24 via the touch layer's
+  debug snapshot; pressing it still to be tried by the user (stairs minigame). New app icon from the user's art.
+  Build 0.1.0-test7. Repo created by the user: github.com/Deez-coder/machine-party-android-port (not pushed yet).
+
