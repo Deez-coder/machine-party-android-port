@@ -54,9 +54,9 @@ files but are not in its playlist list, so they have none.)
 | Spine Breaker | carrier: chases someone and throws when close and facing; others keep away from the carrier |
 | Collar Race | walks to the finish on its own line; when the collar warns about an unseen mine it may stop and ping, then walks around mines that pinged; pings less with the harvester close |
 | Train Race | runs for a free green nook when they open, stays in, shoves; steps back out when they close |
-| Manufacture Gun | reads its bench for the next part, fetches it, puts it in; sometimes grabs a lookalike and drops it when refused; takes the gun and hunts |
+| Manufacture Gun | reads its bench for the next part, fetches it (last steps straight at it; skips a part it can't reach within 6 s), puts it in at its own bench only (the game ignores presses near someone else's); sometimes grabs a lookalike, and when refused walks away from every bench before dropping it (the game only drops with no bench in reach); takes the gun and shoots from 4-11 m, facing the target (the gun's hit zone is a 6 m sphere centred ~8 m ahead of the barrel, so point-blank misses) |
 | Forklift | drives fork first to a crate, lifts it, drives the fork into its own area and lowers it there, then backs away (never lifts a crate already in its own area); bold bots take crates from other areas; backs up when stuck |
-| Knife at the Office | searches furniture (walks to the free floor next to it, skips pieces it can't reach). In the dark it knows only what a person would: someone close by in the light around each player, someone in its flashlight beam, someone carrying a lit flashlight, running footsteps nearby, never through walls. Hunter: flashlight on, chases what it sees, goes to where it last saw or heard someone and checks the hiding spots there, else sweeps the office. Survivor: light off when a hunter is about, hides out of the hunter's line of sight and holds still, runs when it comes close |
+| Knife at the Office | searches furniture (walks to the free floor next to it; skips pieces it can't reach, or can't get into reach of within 10 s). In the dark it knows only what a person would: someone close by in the light around each player, someone in its flashlight beam, someone carrying a lit flashlight, running footsteps nearby, never through walls. Hunter: flashlight on, chases what it sees, goes to where it last saw or heard someone and checks the hiding spots there, else sweeps the office. Survivor: light off when a hunter is about, hides out of the hunter's line of sight and holds still, runs when it comes close |
 | Duck Hunt | hunter: only aims at ducks it can see, scopes in (the laser shows only when scoped), fires once the laser has rested on a duck for a moment, scans the ducks' route when it sees none; duck: each takes its own way across (one to three waypoints spread to the sides), zig-zags, ducks or swerves when it notices the scope on it and sometimes changes its way then |
 
 ## Bots that play like people
@@ -109,3 +109,9 @@ what they see and decide ("[port] bot N ...").
 The keyboard player stays idle, so minigames that end only when every player is done (Green Pea: everyone ate or
 was shot) wait for it and the run ends on `--seconds`. Results PortBots logs are read during play, because some
 minigames clear their score when the round ends.
+
+## Status
+
+Released in 1.1.0 (2026-12-05) and played on the user's phone. Full PC loop (`.work/net/run_bots_each.sh`, four
+bots, one process per minigame): all 15 minigames finish. Weakest: Disco Dodge and DVD Roomba (bots survive only
+7-30 s).

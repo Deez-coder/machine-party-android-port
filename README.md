@@ -33,6 +33,11 @@ Phones: Android 7.0 or newer, 64-bit (arm64), with Vulkan. About 1.5 GB of free 
 - should run smoothly on most phones, with graphics presets for weaker ones.
 - Saves and achievements are kept on the phone, apart from the PC game's.
 
+**Bots** (new in 1.1.0)
+- Add computer players in the local lobby ("+ BOT" / "- BOT"), up to 3, with an Easy / Normal / Hard level.
+- They play every minigame, each with its own random personality, and only know what a player could see.
+- Achievements and statistics are paused while a bot is in the game.
+
 **Controls**
 - On-screen controls that show only the buttons the current minigame uses, with the game's own button symbols.
   A d-pad above the stick for moves that need one press at a time.

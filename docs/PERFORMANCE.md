@@ -351,6 +351,26 @@ Knife at the Office −30% on both presets (render CPU 5.5 → 3.5 ms); on Low i
 (~600), so every heavy minigame on Low is in that range (2i). Duck Hunt: neutral on the phone (busy 74-80% in every
 run; the load swings with the clock the governor picks, both directions).
 
+### 2k. The Mobile renderer's 8 lights per mesh (2026-12-05, release 1.1.0)
+
+The Mobile renderer lights each mesh with at most 8 omni and 8 spot lights (engine `MAX_RDL_CULL = 8`), chosen
+when the mesh's lighting is re-paired, by distance from the mesh's centre over range × energy
+(`renderer_scene_cull.cpp`). Forward+ (PC) has no such limit, so these showed only on phones:
+
+| Where | What went wrong | Fix (`src/render/`) |
+|---|---|---|
+| Exploding Collar Race | a scanned mine's ping light (2 m, energy 10) never beat the six floodlights (36 m, energy 19) for the ground's 8 places: only the sonar ring next to it lit up | each ping light gets a red ground glow following its energy (`render_settings.gd`, part 6) |
+| Knife at the Office | floor, walls and baseboards (66 × 66 m) each reached by all 22 ceiling lights: rooms away from the middle dark, props in them lit | level-sized meshes (> 24 m) cut into 12 m pieces at load, triangles clipped (`mesh_chunks.gd`; ~115 ms once) |
+| Everywhere | lights at zero brightness still take places | hidden while at zero (threshold 0.0005; the office's player AmbientLight sits at 0.01) |
+
+Pieces must follow the original's render layers: the office adds each player's fog-of-war layer to the floor when
+the hunt starts, and pieces that kept the load-time layers blinded the fog cameras (whole screen black). Checked on
+PC with `--rendering-method mobile` (dev driver `--bot-shots`, `--p1-flashlight`, `--dump-cameras`; A/B switches
+`--exp-no-pieces`, `--exp-no-darkhide`, `--exp-pieces-skip=`) and on the user's phone.
+
+**Bots' split-screen views** (1.1.0, `src/bots/bot_views.gd`): a bot's view is hidden and its SubViewport stops
+rendering, so Knife at the Office, Chisel Gauntlet and Duck Hunt with bots draw only the people's views.
+
 ## 2c. Phone baseline per minigame
 
 **2026-11-30, our engine, Medium, S24 Ultra.** Fast survey: one install, no cool-down waits (battery 31.6 → 34.8 °C

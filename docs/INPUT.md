@@ -35,7 +35,8 @@ LB, RB, a stick and a d-pad. The touch controls use the same symbols, so a promp
      Other players join with controllers.
    - `2`: shared device, two players: the screen is split down the middle, each half is one controller with
      the same layout (a floating stick on its left part, its buttons on its right part, Start at its top). (Local
-     co-op needs at least 2 players and has no bots, so one phone alone means 2 touch players.)
+     play needs at least 2 players; one phone alone can be 2 touch players, or 1 touch player plus bots since 1.1.0,
+     docs/BOTS.md.)
    - `0`: touch off (controllers only).
 3. **Only the buttons the moment needs.** A Godot autoload (`PortInput`) tells the Java view which controls the
    current screen uses (per minigame from the table above; menus: move, south, east, Start). In 2-player mode that
