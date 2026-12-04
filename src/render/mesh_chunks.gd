@@ -10,6 +10,8 @@
 ## tangents, colours and UVs interpolated), so each piece gets the 8 lights nearest to it. The pieces are children
 ## of the original MeshInstance3D (same transform, materials, layers and shadow settings) and the original draws an
 ## empty mesh, so its own children and every reference to the node stay as they were. Pieces are cached per mesh.
+## The game may change the original's render layers later (the office adds each player's fog-of-war layer to the
+## floor during play, and the fog cameras see only those): sync_layers() keeps the pieces' layers the same.
 extends RefCounted
 
 const PIECE := 12.0          # metres; ceiling lights in the office are 10-17 m apart with a 20 m range
@@ -57,6 +59,7 @@ static func apply(mi: MeshInstance3D) -> int:
 		var pm: ArrayMesh = piece["mesh"]
 		var child := MeshInstance3D.new()
 		child.name = "PortLightPiece"
+		child.set_meta(&"port_light_piece", true)   # found by this (Godot renames same-named siblings)
 		child.mesh = pm
 		child.layers = mi.layers
 		child.cast_shadow = mi.cast_shadow
@@ -72,9 +75,26 @@ static func apply(mi: MeshInstance3D) -> int:
 			var o = overrides[src[i]]
 			if o != null:
 				child.set_surface_override_material(i, o)
-		mi.add_child(child, false, Node.INTERNAL_MODE_BACK)
+		mi.add_child(child, true, Node.INTERNAL_MODE_BACK)
 	mi.mesh = ArrayMesh.new()                   # the original now draws nothing; the pieces draw it
 	return pieces.size()
+
+
+## Copy the original's render layers (changed during play) onto its pieces. The renderer picks each mesh's lights
+## (cull masks included) when it enters the scene, not when its layers change, so a changed piece is hidden for one
+## frame and shown again (the second step happens on the next call) to have its lights picked again.
+static func sync_layers(mi: MeshInstance3D) -> void:
+	for c in mi.get_children(true):
+		if not (c is MeshInstance3D and c.has_meta(&"port_light_piece")):
+			continue
+		var piece := c as MeshInstance3D
+		if piece.has_meta(&"port_reshow"):
+			piece.remove_meta(&"port_reshow")
+			piece.visible = true
+		elif piece.layers != mi.layers:
+			piece.layers = mi.layers
+			piece.visible = false
+			piece.set_meta(&"port_reshow", true)
 
 
 ## The pieces of mesh `m`: [{mesh: ArrayMesh, surfaces: [original surface index per piece surface]}].

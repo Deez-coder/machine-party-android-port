@@ -7,7 +7,14 @@ timers, RNG, physics) is never changed.
 
 Format: each entry says **what**, **where** (our file or setting), and **why**.
 
-## Unreleased
+## 1.1.0 (2026-12-05)
+Since 1.0.0 (details in the sections below):
+- **Bots** for local games: lobby buttons, three levels, a brain for each of the 15 minigames, personalities, a
+  walk map, bots' split-screen views not drawn, achievements paused while a bot plays (docs/BOTS.md).
+- **Phones (Mobile renderer):** mine pings in Exploding Collar Race light the ground again; rooms in Knife at the
+  Office no longer go dark (level-sized meshes cut into pieces); the hunt phase there stays visible.
+
+## Details (all versions)
 
 ### Platform (desktop proof of concept; applies to Android too)
 - **Steam replaced by a stub** (`src/platform/steam_stub.gd`, autoload `Steam`; `patches/autoloads.json`): our builds
@@ -52,12 +59,16 @@ docs/PERFORMANCE.md 2b.
   (over 24 m, plain static triangles) is cut into 12 m pieces at load, triangles clipped at the borders, so each
   piece gets the 8 lights nearest to it. *Why:* in Knife at the Office the floor, walls and baseboards (66 × 66 m)
   are each reached by all 22 ceiling lights; with only 8 per mesh, rooms away from the middle went dark while
-  their props stayed lit. ~115 ms once at load there.
+  their props stayed lit. ~115 ms once at load there. The pieces follow the original's render layers during play
+  (found by a tag, not by name: Godot renames same-named siblings): the office adds each player's fog-of-war layer
+  to the floor when the hunt starts and the fog cameras see only those, so pieces that kept the old layers made the
+  whole hunt phase black.
 - **Mine pings show on phones** (Exploding Collar Race, Mobile renderer only): a mesh there takes at most 8 omni
   lights, ranked by distance over range × energy, so the field's six floodlights always beat a mine's 2 m ping light
   for the ground and the ping only lit the sonar ring. Each ping light now gets a red glow disc on the ground, its
   size and colour, following the light's own fade. Lights at zero brightness are also hidden on that renderer so they
-  don't take any of the 8 places. *Why:* tester report, the ping was barely visible on the phone.
+  don't take any of the 8 places (threshold 0.0005: the office's player AmbientLight sits at 0.01 and must stay).
+  *Why:* tester report, the ping was barely visible on the phone.
 - **Lights at zero brightness skip their shadow** until they light up again (every platform, no visible change).
 - **Views nobody can see are not rendered** (every platform, no visible change): the window's own 3D view while the
   local split-screen pictures cover the whole window (1, 2, 4 players), and the intermission screen's view while the

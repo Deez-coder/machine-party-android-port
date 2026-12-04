@@ -646,6 +646,9 @@ func _finish(status: String) -> void:
 
 
 # --- bots mode ---------------------------------------------------------------------------------------------------------
+var _bot_shot_t := 0.0
+var _cams_dumped := false
+
 func _bots_process() -> void:
 	if t > timeout:
 		print("[bench] bots test: time is up")
@@ -653,6 +656,45 @@ func _bots_process() -> void:
 		set_process(false)
 		return
 	GameManager.game_focused = true
+	# --bot-shots=10 --shot-prefix=C:/path/name : saves the window every 10 s (bot runs: what the screen shows)
+	if args.has("bot-shots") and t - _bot_shot_t >= float(args["bot-shots"]):
+		_bot_shot_t = t
+		var path0 := "%s_%03d.png" % [args.get("shot-prefix", "user://botshot"), int(t)]
+		get_viewport().get_texture().get_image().save_png(path0)
+	# --dump-cameras=S : at S seconds, logs every camera's cull mask and the office floor's layers (layer checks)
+	if args.has("dump-cameras") and not _cams_dumped and t >= float(args["dump-cameras"]):
+		_cams_dumped = true
+		for c in get_tree().root.find_children("*", "Camera3D", true, false):
+			var vp := (c as Camera3D).get_viewport()
+			print("[bench] camera %s cull %d current %s viewport %s" % [c.get_path(), (c as Camera3D).cull_mask,
+					(c as Camera3D).current, vp.name])
+		for n in get_tree().root.find_children("floor", "MeshInstance3D", true, false):
+			print("[bench] floor %s layers %d" % [n.get_path(), (n as MeshInstance3D).layers])
+			var shown := 0
+			for c in n.get_children(true):
+				if String(c.name).begins_with("PortLightPiece"):
+					shown += int((c as MeshInstance3D).is_visible_in_tree())
+					if shown == 1:
+						print("[bench]   piece layers %d visible %s cast %d mesh surfaces %d" % [(c as MeshInstance3D).layers,
+								(c as MeshInstance3D).visible, (c as MeshInstance3D).cast_shadow, (c as MeshInstance3D).mesh.get_surface_count()])
+			var total := 0
+			var meta := 0
+			for c in n.get_children(true):
+				if String(c.name).begins_with("PortLightPiece"):
+					total += 1
+					meta += int(c.has_meta(&"port_reshow"))
+			print("[bench]   pieces shown %d of %d (waiting to reshow %d), children %d / internal incl %d" % [shown, total, meta,
+					n.get_child_count(), n.get_child_count(true)])
+		for l in get_tree().root.find_children("FogOfWarLight", "Light3D", true, false):
+			print("[bench] fog light %s layers %d cull %d visible %s" % [l.get_path(), (l as Light3D).layers,
+					(l as Light3D).light_cull_mask, (l as Light3D).visible])
+	# --p1-flashlight : keeps the idle keyboard player's flashlight on (Knife at the Office checks, screenshots)
+	if args.has("p1-flashlight") and Engine.get_process_frames() % 30 == 0:
+		for n in get_tree().root.find_children("*", "CharacterBody3D", true, false):
+			var pp = n.get("player_presence")
+			var fl = n.get("flashlight")
+			if pp != null and fl is Light3D and int(pp.get("device_id")) < 40 and not (fl as Light3D).visible 					and n.has_method("toggle_flashlight"):
+				n.toggle_flashlight()
 	var scene := get_tree().current_scene
 	if scene == null:
 		return

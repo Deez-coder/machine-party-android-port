@@ -54,7 +54,7 @@
 ## Office is a dark fog-of-war level where walls' shadows hide other players; a cut-off let light through walls.
 extends Node
 
-const ZERO_ENERGY := 0.01
+const ZERO_ENERGY := 0.0005   # below any real light: Knife at the Office keeps its players' AmbientLight at 0.01
 const PRESETS := {
 	"high": {"shadow_distance": 0.0, "omni_shadows": "cube", "shadow_softness": 2, "render_scale": 1.0, "fps_cap": 60,
 			"shadow_refresh": 1, "min_render_scale": 1.0, "lod_threshold": 1.0, "lod_bias_cap": 0.0},
@@ -266,7 +266,7 @@ func _on_node_added(node: Node) -> void:
 		_split_rects.append(node)
 		node.tree_exiting.connect(func(): _split_rects.erase(node), CONNECT_ONE_SHOT)
 		return
-	if _mobile_renderer and node is MeshInstance3D and MeshChunks.wants(node as MeshInstance3D):
+	if _mobile_renderer and not _no_pieces and node is MeshInstance3D and MeshChunks.wants(node as MeshInstance3D):
 		_cut_later.call_deferred(node)
 	var l := node as Light3D
 	if l != null and _mobile_renderer and not l is DirectionalLight3D and not _point_lights.has(l):
@@ -322,6 +322,14 @@ func _stats() -> String:
 ## ping looked very weak or missing on phones (fine on PC: Forward+ has no such limit). A light at zero brightness
 ## is hidden (it then takes no place) and shown again the frame it brightens. Only lights we hid are shown again.
 var _mobile_renderer := RenderingServer.get_current_rendering_method() == "mobile"
+# dev A/B switches (command line after --): --exp-no-pieces, --exp-no-darkhide
+var _no_pieces := OS.get_cmdline_user_args().has("--exp-no-pieces")
+var _no_darkhide := OS.get_cmdline_user_args().has("--exp-no-darkhide")
+var _pieces_skip: PackedStringArray = (func() -> PackedStringArray:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--exp-pieces-skip="):
+			return a.trim_prefix("--exp-pieces-skip=").split(",")
+	return PackedStringArray()).call()
 var _point_lights: Array[Light3D] = []
 var _hidden_dark := {}                  # instance id -> true while we keep a zero-brightness light hidden
 
@@ -329,14 +337,25 @@ var _hidden_dark := {}                  # instance id -> true while we keep a ze
 ## 7 (Mobile renderer only): level-sized floor and wall meshes are cut into pieces so each gets the lights near it
 ## (src/render/mesh_chunks.gd has the why: dark rooms in Knife at the Office on phones).
 const MeshChunks := preload("res://port/render/mesh_chunks.gd")
+var _cut_meshes: Array[MeshInstance3D] = []   # originals whose pieces follow their render layers
+
+
+func _sync_pieces() -> void:
+	for i in range(_cut_meshes.size() - 1, -1, -1):
+		var mi := _cut_meshes[i]
+		if not is_instance_valid(mi):
+			_cut_meshes.remove_at(i)
+		else:
+			MeshChunks.sync_layers(mi)
 
 
 func _cut_later(mi: MeshInstance3D) -> void:
-	if not is_instance_valid(mi) or not mi.is_inside_tree() or not MeshChunks.wants(mi):
+	if not is_instance_valid(mi) or not mi.is_inside_tree() or not MeshChunks.wants(mi) or _pieces_skip.has(String(mi.name)):
 		return
 	var t0 := Time.get_ticks_usec()
 	var n: int = MeshChunks.apply(mi)
 	if n > 0:
+		_cut_meshes.append(mi)
 		print("[port] render: %s cut into %d pieces for the light limit (%.1f ms)" % [mi.name, n,
 				(Time.get_ticks_usec() - t0) / 1000.0])
 
@@ -552,8 +571,10 @@ func _texture_viewport(tex: ViewportTexture) -> SubViewport:
 func _process(delta: float) -> void:
 	_update_hidden_views()
 	_update_dynamic_resolution(delta)
-	if _mobile_renderer:
+	if _mobile_renderer and not _no_darkhide:
 		_update_dark_lights()
+	if not _cut_meshes.is_empty():
+		_sync_pieces()
 	for l in _lights:
 		var id := l.get_instance_id()
 		var dark := l.light_energy < ZERO_ENERGY or not l.is_visible_in_tree()

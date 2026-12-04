@@ -112,7 +112,12 @@ func _set_light(on: bool) -> void:
 	if _light_on(player) == on or now - _light_t < 1.0:
 		return
 	_light_t = now
+	var before := _light_on(player)
 	tap("action_2")
+	bots.get_tree().create_timer(0.3, false).timeout.connect(func() -> void:
+		if is_instance_valid(player):
+			dbg("flashlight %s -> %s (wanted %s, hunter %s)" % [before, _light_on(player), on,
+					pget("has_item", false) or pget("is_infected", false)]))
 
 
 ## Remember where someone was, a little off when only heard.
