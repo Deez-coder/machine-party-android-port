@@ -72,7 +72,7 @@ decisions and tested everything on real phones.
 
 - **Me (Deez-coder)**: the project, direction, design decisions, testing.
 - **Claude** (Anthropic): code, engine patches, tools, documentation.
-- **The mic icon** was drawn by a friend of mine (first made for my Buckshot Roulette port).
+- **Mr Frosty** (Discord: `meow2222222222222`): the voice chat mic icon (first made for my Buckshot Roulette port).
 - **The testers** who played it with me and sent their logs.
 - **Machine Party** is the work of Mike Klubnika, GDeavid and Oro Interactive. Party Port only makes your own copy run
   on Android. Please [buy the game](https://store.steampowered.com/app/4108000/).
