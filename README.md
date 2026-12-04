@@ -5,8 +5,7 @@
 > [Releases](https://github.com/Deez-coder/machine-party-android-port/releases) page. I can't confirm that a copy from
 > anywhere else is safe, or that it is up to date.
 
-I made Party Port so that people who own **Machine Party** on Steam can play their own copy on an Android phone: local
-play with touch controls or controllers, and online multiplayer with friends.
+a android port of machine party,supports local play with touch controls or controllers, and online multiplayer with friends.
 
 - **You need to own the game.** The app contains no part of Machine Party: no game files, art, audio, music, scripts or
   other content. You copy the game file from your own Steam installation to your phone, and the app converts it there.
