@@ -266,3 +266,8 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   `engine\build_android.bat release`, then `python tools/package_apk.py .work/share/PartyPort-1.0.0.apk --release
   --keystore .cache/android/test.keystore` and `python tools/audit_repo.py --apk` on it. Release notes draft:
   .work/share/RELEASE-NOTES-1.0.0.md.
+- 2026-12-04: release APK built: `.work/share/PartyPort-1.0.0.apk` (27.8 MB, versionName 1.0.0, versionCode 2, release
+  template, not debuggable, no dev driver; signed with the test key, same certificate as the test builds
+  (SHA-256 0ebfffd4...be60), so it installs over them; release WebRTC library with the /dev/urandom fix; APK audit
+  0 problems). Not yet run on a phone (the user had no time); the release template was never started on a device.
+
