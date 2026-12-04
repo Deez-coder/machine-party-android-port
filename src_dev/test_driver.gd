@@ -14,14 +14,21 @@
 ##   5. once the minigame's playing state starts and the warm-up has passed, records frame time and the GPU/CPU render
 ##      time of every viewport (split screen included) for --seconds, writes one CSV line and quits.
 ## Vsync is off and the frame rate uncapped, so the numbers measure work, not the display.
+##
+## Play mode, for trying the touch controls in one minigame by hand (phones):
+##   --play=EscalatorPit [--players=2]
+## The same local game, but player 1 is touch player 1 (Godot joypad 14) and plays by hand; the other players are idle
+## virtual controllers that only press "ready" on the briefing screens. Nothing is measured and it never quits.
 extends Node
 
 const DEVICE_BASE := 20
+const TOUCH_PAD := 14
 const ACTIONS_STICK := ["left", "right", "up", "down"]
 
 var args := {}
 var players := 2
 var bench := ""
+var play_mode := false
 var warmup := 8.0
 var seconds := 30.0
 var out_path := ""
@@ -48,6 +55,10 @@ func _ready() -> void:
 			var kv: PackedStringArray = String(a).substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1] if kv.size() > 1 else "true"
 	bench = args.get("bench", "")
+	if args.has("play"):
+		bench = args["play"]
+		play_mode = true
+		timeout = 1e12
 	if args.has("quit-at-menu"):
 		bench = "none"
 	if bench.is_empty():
@@ -135,6 +146,8 @@ func _process(delta: float) -> void:
 		if args.has("sharecheck") and not _share_checked and t - play_t >= float(args["sharecheck"]):
 			_share_checked = true
 			_share_check()
+		if play_mode:
+			return
 		_count_hitch(delta)
 		if t - play_t >= warmup:
 			_record(delta)
@@ -153,7 +166,7 @@ func _start() -> void:
 	var player_data := {}
 	PlayerManager.player_presences.clear()
 	for i in players:
-		var dev := DEVICE_BASE + i
+		var dev := _dev(i)
 		MultiplayerInput._create_actions_for_device(dev)
 		player_data[i] = {"device": dev, "is_joystick": true, "is_main": i == 0}
 		var p := PlayerPresence.new()
@@ -178,7 +191,7 @@ func _start() -> void:
 	GameManager.local_game = true
 	GameManager.local_game_data = player_data
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-	MultiplayerInput.set_ui_action_device(DEVICE_BASE)
+	MultiplayerInput.set_ui_action_device(_dev(0))
 	print("[bench] starting local game")
 	get_tree().change_scene_to_file("res://scenes/local_game/local_game.tscn")
 
@@ -351,9 +364,14 @@ func _dump_rig() -> void:
 
 
 ## The game re-reads the InputMap at times (MultiplayerInput.initialize); give the virtual devices their actions back.
+## Player i's device: in play mode player 1 is the touch controls.
+func _dev(i: int) -> int:
+	return TOUCH_PAD if play_mode and i == 0 else DEVICE_BASE + i
+
+
 func _ensure_actions() -> void:
 	for i in players:
-		var dev := DEVICE_BASE + i
+		var dev := _dev(i)
 		if not InputMap.has_action("%dleft" % dev):
 			MultiplayerInput._create_actions_for_device(dev)
 
@@ -385,7 +403,9 @@ func _drive_menus() -> void:
 	var on := int(t * 4.0) % 2 == 0
 	var ready_map = _briefing_ready_map()
 	for i in players:
-		var dev := DEVICE_BASE + i
+		if play_mode and i == 0:
+			continue                    # the person playing presses ready themselves
+		var dev := _dev(i)
 		for a in ACTIONS_STICK:
 			_pulse("%d%s" % [dev, a], false)
 		var is_ready: bool = ready_map != null and ready_map.get(dev, false)
@@ -408,6 +428,10 @@ func _briefing_ready_map():
 
 
 func _drive_play() -> void:
+	if play_mode:
+		for i in range(1, players):     # idle players: nothing held
+			_pulse("%dlocal_intermission_ready" % _dev(i), false)
+		return
 	for i in players:
 		var dev := DEVICE_BASE + i
 		var ang := t * 1.7 + i * PI * 0.5
