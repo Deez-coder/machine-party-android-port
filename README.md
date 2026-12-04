@@ -30,7 +30,7 @@ Phones: Android 7.0 or newer, 64-bit (arm64), with Vulkan. About 1.5 GB of free 
 
 **The full game**
 - Every minigame and mode as on PC. The game's rules, scoring and timing are never changed.
-- Runs at 60 fps on a high-end phone, with graphics presets for weaker ones.
+- should run smoothly on most phones, with graphics presets for weaker ones.
 - Saves and achievements are kept on the phone, apart from the PC game's.
 
 **Controls**
