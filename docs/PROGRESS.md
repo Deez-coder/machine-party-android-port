@@ -259,3 +259,10 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   features, AI note, credits, license), CI (`.github/workflows/ci.yml`: audit of every file and of the whole history,
   `tools/ci_selftest.py` on made-up data, tools byte-compile), `tools/audit_repo.py --history`. History audit before
   the first push: 0 problems. APK audit of test7: 0 problems (the APK's own WebP icons are no longer flagged).
+- 2026-12-04: d-pad confirmed by the user on the stairs minigame (test driver `--play=EscalatorPit`). History rewritten
+  to drop the Windows user name from old tool paths, audited clean, **pushed** to
+  github.com/Deez-coder/machine-party-android-port (main). Release 1.0.0 (version code 2, signed with the same test key
+  so test builds update in place) started: the release engine build was stopped at about a third; to finish run
+  `engine\build_android.bat release`, then `python tools/package_apk.py .work/share/PartyPort-1.0.0.apk --release
+  --keystore .cache/android/test.keystore` and `python tools/audit_repo.py --apk` on it. Release notes draft:
+  .work/share/RELEASE-NOTES-1.0.0.md.
