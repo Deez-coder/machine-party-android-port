@@ -278,3 +278,13 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   Burn & Recycle 78-118 right / 6-7 wrong; Green Pea stabs and eats (the user watched it). Bot actions are made by
   PortBots itself (MultiplayerInput's own function logs a GUID error for a device that doesn't exist). Not yet tried
   on a phone. Next: brains for the other 13 minigames (mid-size ones first, then Knife at the Office and Duck Hunt).
+- 2026-12-04/05: bots for all 15 minigames (docs/BOTS.md): personalities, walk map (real body capsule, connected
+  floor only, learned blocked spots), bots' split-screen views not drawn; Knife bots see/hear only what a person
+  would and hide; Duck Hunt ducks take their own routes; Forklift and Manufacture Gun fixed. Full PC loop: all 15
+  finish with four bots. Played on the user's phone: works.
+- 2026-12-05: phone-renderer fixes (Mobile renderer, 8 lights per mesh): mine pings in Exploding Collar Race get a
+  ground glow; level-sized meshes are cut into 12 m pieces so Knife at the Office rooms keep their lights; the pieces
+  follow the floor's fog-of-war layers (the hunt phase had gone black). A tester's Exynos 1380 log read: no driver
+  problem, Low is capped at 30 fps, Chisel on Medium is GPU-bound (advice given, no code change).
+- 2026-12-05: **release 1.1.0** (version code 3, same test key): `.work/share/PartyPort-1.1.0.apk`, APK audit 0
+  problems; installed and checked on the user's phone (all fixes work). Source pushed; the user uploads the release.
