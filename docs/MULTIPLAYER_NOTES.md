@@ -211,4 +211,4 @@ are online-only; keep off at first).
   (`native/build_webrtc.bat`, source in `.work/webrtc-native`, copied from the Buckshot port's checkout of 1.2.2-stable)
   with `native/patches/mbedtls-android-urandom.patch` (`/dev/urandom` on Android). getrandom was not enabled instead:
   older Android versions may not allow it for apps, which would make the connection fail outright.
-
+- Confirmed 2026-12-04: on test6 the Huawei tester joins online games.
