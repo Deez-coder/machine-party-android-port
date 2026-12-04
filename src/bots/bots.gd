@@ -22,26 +22,46 @@ const BOT_DEVICE_BASE := 40          # virtual devices 40..43 (touch pads are 14
 const MAX_PLAYERS := 4
 const LEVELS := ["easy", "normal", "hard"]
 const BRAINS := {
-	"escalator_pit": "res://port/bots/brains/escalator_pit.gd",
-	"smoke_break": "res://port/bots/brains/smoke_break.gd",
-	"green_pea": "res://port/bots/brains/green_pea.gd",
 	"burn_recycle": "res://port/bots/brains/burn_recycle.gd",
+	"chisel_gauntlet": "res://port/bots/brains/chisel_gauntlet.gd",
+	"disco_dodge": "res://port/bots/brains/disco_dodge.gd",
+	"duck_hunt": "res://port/bots/brains/duck_hunt.gd",
+	"dvd_roomba": "res://port/bots/brains/dvd_roomba.gd",
+	"escalator_pit": "res://port/bots/brains/escalator_pit.gd",
+	"exploding_collar_race": "res://port/bots/brains/exploding_collar_race.gd",
+	"forklift_certified": "res://port/bots/brains/forklift_certified.gd",
+	"green_pea": "res://port/bots/brains/green_pea.gd",
+	"junk_platform": "res://port/bots/brains/junk_platform.gd",
+	"knife_at_the_office": "res://port/bots/brains/knife_at_the_office.gd",
+	"manufacture_gun": "res://port/bots/brains/manufacture_gun.gd",
+	"smoke_break": "res://port/bots/brains/smoke_break.gd",
+	"spine_breaker": "res://port/bots/brains/spine_breaker.gd",
+	"train_race": "res://port/bots/brains/train_race.gd",
 }
 const LobbyButtons := preload("res://port/bots/lobby_buttons.gd")
+const BotViews := preload("res://port/bots/bot_views.gd")
+const NavGrid := preload("res://port/bots/nav_grid.gd")
 
 ## device -> {name, level}
 var bots := {}
 var level := "normal"
+var debug := false                   # brains log what they see and decide (dev test driver --bot-debug)
+var all_bots_allowed := false        # dev test driver --all-bots: a game of bots only (normally a person is player 1)
 var _brains := {}                    # device -> brain (RefCounted), for the current minigame
 var _brain_context := ""
 var _held := {}                      # "device|action" -> true (pressed and not yet released)
 var _lobby_hooked: Node = null
 var _blocked_logged := false
+var _views := BotViews.new()
+var _nav: Dictionary = {}            # minigame instance id -> NavGrid (built on first use, shared by all bots)
+var _views_cool := 0.0
+var show_bot_screens := false        # multiplayer.ini show_bot_screens: draw bots' split-screen views anyway
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var s := get_node_or_null(^"/root/PortSettings")
+	show_bot_screens = s != null and str(s.get_value("multiplayer", "show_bot_screens")) == "true"
 	var v: String = s.get_value("multiplayer", "bot_level") if s else ""
 	if v in LEVELS:
 		level = v
@@ -121,6 +141,8 @@ func can_add() -> bool:
 	if l == null:
 		return false
 	var data: Dictionary = l.player_data
+	if all_bots_allowed:
+		return data.size() < MAX_PLAYERS
 	return data.has(0) and not is_bot_device(int(data[0].device)) and data.size() < MAX_PLAYERS
 
 
@@ -137,11 +159,27 @@ func add_bot() -> bool:
 		return false
 	_create_actions(dev)
 	var bot_name := "BOT %d" % (dev - BOT_DEVICE_BASE + 1)
-	bots[dev] = {"name": bot_name, "level": level}
+	bots[dev] = {"name": bot_name, "level": level, "persona": _make_persona()}
 	l.rejoin({"device_id": dev, "using_joystick": true, "player_name": bot_name})
 	print("[port] bots: %s joined (%s)" % [bot_name, level])
 	_dress_and_ready.call_deferred(dev)
 	return true
+
+
+## Each bot is its own player for the whole session: some are quicker, some steadier, some get distracted, some
+## like to take risks. The brain multiplies its level's numbers by these (src/bots/brain.gd).
+func _make_persona() -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.randomize()
+	return {
+		"speed": r.randf_range(0.8, 1.25),       # reaction time multiplier
+		"pace": r.randf_range(0.8, 1.2),         # presses-per-second multiplier
+		"steady": r.randf_range(0.0, 1.0),       # 1 = even rhythm, 0 = uneven, bursts and pauses
+		"focus": r.randf_range(0.6, 1.0),        # lower = more moments of not paying attention
+		"nerve": r.randf_range(0.0, 1.0),        # higher = takes more risks (greedier targets, later stops)
+		"slip": r.randf_range(0.7, 1.4),         # mistake chance multiplier
+		"wobble": r.randf_range(0.04, 0.16),     # how unsteady its stick is
+	}
 
 
 ## The newest bot leaves.
@@ -244,6 +282,12 @@ func _game_tick(delta: float) -> void:
 		_brain_context = context
 	if context == "" or not BRAINS.has(context):
 		return
+	_views_cool -= delta
+	if _views_cool <= 0.0 and not show_bot_screens:
+		_views_cool = 0.3
+		var holder := game.get_node_or_null(^"Minigame")
+		var mg := holder.get_node_or_null(NodePath(context)) if holder else null
+		_views.apply(context, mg, func(d: int) -> bool: return bots.has(d))
 	if get_tree().paused or (has_node(^"/root/PauseMenu") and get_node(^"/root/PauseMenu").get("active")):
 		return
 	for dev in bots:
@@ -252,12 +296,20 @@ func _game_tick(delta: float) -> void:
 			if player == null:
 				continue
 			var brain = load(BRAINS[context]).new()
-			brain.setup(self, dev, bots[dev].level, player, game)
+			if not bots[dev].has("persona"):
+				bots[dev]["persona"] = _make_persona()
+			brain.setup(self, dev, bots[dev].level, player, game, bots[dev].persona)
 			_brains[dev] = brain
 			print("[port] bots: %s plays %s (%s)" % [bots[dev].name, context, bots[dev].level])
 		var b = _brains[dev]
-		if is_instance_valid(b.player):
-			b.tick(delta)
+		if not is_instance_valid(b.player):
+			# some minigames rebuild players between rounds (Duck Hunt swaps hunter and duck); keep the brain
+			var again := _find_player(game, dev)
+			if again == null:
+				continue
+			b.player = again
+			b.player_changed()
+		b.tick(delta)
 
 
 func _minigame_name(game: Node) -> String:
@@ -280,11 +332,43 @@ func _find_player(game: Node, dev: int) -> Node:
 	var minigame := game.get_node_or_null(^"Minigame")
 	if minigame == null:
 		return null
+	# the player's own node first (a workstation or a delivery area can carry the same presence)
+	var fallback: Node = null
 	for n in minigame.find_children("*", "", true, false):
 		var pp = n.get("player_presence")
 		if pp is PlayerPresence and pp.device_id == dev:
-			return n
-	return null
+			var script: Script = n.get_script()
+			var cls := String(script.get_global_name()) if script else ""
+			if cls.ends_with("Player") or cls.ends_with("Vehicle"):
+				return n
+			if fallback == null:
+				fallback = n
+	return fallback
+
+
+## The walkable grid for the current minigame, built the first time a brain asks (see nav_grid.gd).
+func nav_for(brain) -> RefCounted:
+	var mg: Node = brain.minigame()
+	if mg == null or not brain.player is CollisionObject3D:
+		return null
+	var key := mg.get_instance_id()
+	if _nav.has(key):
+		return _nav[key]
+	for k in _nav.keys():
+		if not is_instance_id_valid(k):
+			_nav.erase(k)
+	var rids: Array[RID] = []
+	for n in mg.find_children("*", "CharacterBody3D", true, false):
+		if n.get("player_presence") != null:
+			rids.append((n as CollisionObject3D).get_rid())
+	var grid = NavGrid.new()
+	var t0 := Time.get_ticks_msec()
+	grid.build((brain.player as Node3D).get_world_3d(), brain.nav_points(), (brain.player as CollisionObject3D).collision_mask,
+			rids, (brain.player as Node3D).global_position.y)
+	_nav[key] = grid
+	print("[port] bots: walk map for %s: %d walkable cells of %d, %d ms" % [_brain_context, grid.walkable_count,
+			grid.astar.region.size.x * grid.astar.region.size.y, Time.get_ticks_msec() - t0])
+	return grid
 
 
 func _drop_brains() -> void:

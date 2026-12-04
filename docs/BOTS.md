@@ -38,19 +38,63 @@ actions, with one AI per minigame and three levels. None of its code is used.
 
 ## Minigames
 
-| Minigame | Brain | What the bot does |
-| --- | --- | --- |
-| Stairs (escalator_pit) | yes | reads the arrow, presses it after a reading time; sometimes the wrong one |
-| Smoke Break | yes | drags up to a target (greedier when better), lets go after its reaction, waits until the smoke is out |
-| Green Pea | yes | stabs and eats; freezes after its reaction once the coach's newspaper starts to lower, resumes when it is up |
-| Burn & Recycle | yes | looks at the item in front, pulls the right lever after a moment; sometimes the wrong one |
-| the other 13 | not yet | stands still |
+All 15 minigames the game puts in local playlists have a brain. (Shape Cutter and Scavenger Chairs exist in the game's
+files but are not in its playlist list, so they have none.)
+
+| Minigame | What the bot does |
+| --- | --- |
+| Stairs (escalator_pit) | reads the arrow, presses it after a reading time; sometimes the wrong one |
+| Smoke Break | drags up to a target (greedier when bolder), lets go after its reaction, waits until the smoke is out |
+| Green Pea | stabs and eats; freezes after its reaction once the coach's newspaper starts to lower |
+| Burn & Recycle | looks at the item in front, pulls the right lever after a moment; sometimes the wrong one |
+| Chisel Gauntlet | reads the shape, steers the highlight with the d-pad the way the game moves it, chisels, submits; a slip knocks off a wrong piece and it usually starts over with RESET |
+| Disco Dodge | watches the screens, walks to a nearby tile with the shown symbol each time it changes, shoves people in reach |
+| DVD Roomba | looks where each roomba is heading, picks the direction that keeps it clear, prefers the middle of the room |
+| Junk Platform | picks junk off its own platform, turns to another player and throws it; stays on its platform |
+| Spine Breaker | carrier: chases someone and throws when close and facing; others keep away from the carrier |
+| Collar Race | walks to the finish on its own line; when the collar warns about an unseen mine it may stop and ping, then walks around mines that pinged; pings less with the harvester close |
+| Train Race | runs for a free green nook when they open, stays in, shoves; steps back out when they close |
+| Manufacture Gun | reads its bench for the next part, fetches it, puts it in; sometimes grabs a lookalike and drops it when refused; takes the gun and hunts |
+| Forklift | drives fork first to a crate, lifts it, drives it to its own area and lowers it; bold bots take crates from other areas; backs up when stuck |
+| Knife at the Office | searches furniture; as hunter chases whoever it can see; as survivor runs from hunters it can see, otherwise moves quietly or holds still |
+| Duck Hunt | hunter: swings the scope onto a duck, settles, fires; duck: zig-zags to the finish, ducks or swerves when it notices the scope on it |
+
+## Bots that play like people
+
+Every bot gets a personality when it joins, kept for the session (`PortBots._make_persona`): reaction speed, button
+pace, how steady its rhythm is, focus, nerve (risk taking: greedier smoke drags, fuller forks, more shoves, stealing
+crates) and how often it slips. On top of the level's numbers, `brain.gd` shapes the timing like a person's:
+reactions are mostly quick with an occasional slow one, the press rhythm drifts and has short hesitations and
+bursts, attention lapses now and then (slower, more mistakes), each bot notices "go" at its own moment, presses vary
+in length, and the stick turns over a short time and sways a little instead of snapping. Bots shove and throw at
+whoever is in reach, bots and people alike; they don't single out the person.
+
+## Finding the way
+
+Knife at the Office, Manufacture Gun and Duck Hunt have walls, furniture and fences, and the game has no navigation
+mesh. `src/bots/nav_grid.gd` samples the floor once per minigame with the physics engine (1 m cells: floor under the
+spot, slopes allowed, room for a body at knee and chest height, players ignored) into an AStarGrid2D shared by all
+bots (20-40 ms to build). `brain.gd` `nav_to()` asks it for a route, smooths it (skips waypoints when the way past
+them is clear, so bots cut corners) and re-plans every 1.5 s or when the target moves. Areas such as finish zones,
+delivery zones and nooks are aimed at by the middle of their collision shapes (`area_center()`), since an area's own
+origin can be metres away. (The PC mod builds a similar grid; ours is written from scratch.)
+
+## Bots' screens aren't drawn
+
+Split-screen minigames (Knife at the Office, Chisel Gauntlet, Duck Hunt) give each local player a view, which is a
+whole extra render of the scene. A bot needs none (brains read the game's state; aiming checks are physics), so
+`src/bots/bot_views.gd` treats bots like online players: their views are hidden and their viewports stop rendering,
+and the people's views are laid out with the minigame's own layout for that many people (one person: full screen).
+In Duck Hunt the ducks share one view, which is hidden only when every duck is a bot. multiplayer.ini
+`show_bot_screens = true` turns this off.
 
 ## Testing
 
 Dev builds only: `--bots=EscalatorPit,SmokeBreak,GreenPea,BurnRecycle --bot-count=3 --bot-level=normal` (test
 driver): opens the real local lobby with that playlist, seats an idle keyboard player as player 1, adds bots with
 PortBots' own `add_bot()` and runs the game; PortBots logs each bot's result per minigame ("[port] bots: ...").
+`--all-bots` plays with four bots and no keyboard player (every minigame can finish), `--bot-debug` makes brains log
+what they see and decide ("[port] bot N ...").
 
 The keyboard player stays idle, so minigames that end only when every player is done (Green Pea: everyone ate or
 was shot) wait for it and the run ends on `--seconds`. Results PortBots logs are read during play, because some

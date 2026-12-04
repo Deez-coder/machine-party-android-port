@@ -20,7 +20,7 @@ func started() -> void:
 
 
 func _pick_target() -> void:
-	_target = TARGET[level] + rng.randf_range(-0.06, 0.04)
+	_target = TARGET[level] + (nerve() - 0.5) * 0.12 + rng.randf_range(-0.06, 0.04)
 
 
 func think(delta: float) -> void:

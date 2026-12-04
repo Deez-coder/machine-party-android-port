@@ -165,10 +165,16 @@ docs/PERFORMANCE.md 2b.
 ### Bots (`src/bots`, autoload `PortBots`; docs/BOTS.md)
 - **Computer players for local games**: "+ BOT" / "- BOT" / "BOTS: <LEVEL>" in the local lobby (keys B / N) seat up
   to three bots on virtual devices 40-43 through the lobby's own `rejoin()`; a bot presses its own device's actions
-  (`InputEventAction`), reads only what a person can see, and has Easy / Normal / Hard reaction times and mistake rates
-  (multiplayer.ini `bot_level`). Brains so far: Stairs, Smoke Break, Green Pea, Burn & Recycle; in the other minigames
-  bots stand still. Bots press "ready" on the briefing screen between minigames. *Why:* to play alone or fill seats.
-  The idea came from a PC mod; none of its code is used and no game script is changed.
+  (`InputEventAction`) and reads only what a person can see. All 15 minigames in the game's local playlists have a
+  brain. Easy / Normal / Hard (multiplayer.ini `bot_level`), and every bot has its own personality (reaction speed,
+  pace, steadiness, focus, nerve, slips) with human-shaped timing, so bots don't play in lockstep. Bots press
+  "ready" on the briefing screens. *Why:* to play alone or fill seats. The idea came from a PC mod; none of its code
+  is used and no game script is changed.
+- **Walk map for bots** (`src/bots/nav_grid.gd`): a floor grid sampled with physics once per minigame, A* routes
+  around walls and furniture. *Why:* the office, the workshop and the duck field have no navigation mesh.
+- **Bots' split-screen views aren't drawn** (`src/bots/bot_views.gd`, multiplayer.ini `show_bot_screens`): in Knife at
+  the Office, Chisel Gauntlet and Duck Hunt a bot's view is hidden and its viewport stops rendering, and the people's
+  views take the screen with the minigame's own layout. *Why:* each view is a full extra render, for nobody.
 - **Achievements and statistics paused while a bot is in the game** (`src/platform/steam_stub.gd`). *Why:* a bot's
   play must never unlock anything for the person.
 

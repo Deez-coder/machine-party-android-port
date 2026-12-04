@@ -21,7 +21,7 @@
 ## virtual controllers that only press "ready" on the briefing screens. Nothing is measured and it never quits.
 ##
 ## Bots mode, for checking PortBots without a person (PC):
-##   --bots=EscalatorPit,SmokeBreak --bot-count=3 --bot-level=normal [--seconds=400]
+##   --bots=EscalatorPit,SmokeBreak --bot-count=3 --bot-level=normal [--seconds=400] [--bot-debug] [--all-bots: four bots, no keyboard player]
 ## Opens the real local lobby with that playlist, seats an idle keyboard player as player 1 (it only presses ready),
 ## adds the bots with PortBots' own add_bot() and lets the game run; PortBots logs each bot's result per minigame.
 ## Quits when the game is back in the lobby or after --seconds.
@@ -675,15 +675,20 @@ func _bots_process() -> void:
 			if path.ends_with("local_lobby.tscn") and t - _phase_t > 3.0:
 				var bots := get_node(^"/root/PortBots")
 				bots.set_level(args.get("bot-level", "normal"))
-				scene.rejoin({"device_id": -1, "using_joystick": false, "player_name": "TESTER"})
-				for i in int(args.get("bot-count", "3")):
+				bots.debug = args.has("bot-debug")
+				var all_bots := args.has("all-bots")
+				bots.all_bots_allowed = all_bots
+				if not all_bots:
+					scene.rejoin({"device_id": -1, "using_joystick": false, "player_name": "TESTER"})
+				for i in (4 if all_bots else int(args.get("bot-count", "3"))):
 					bots.add_bot()
 				_bots_phase = 2
 				_phase_t = t
 		2:
 			if t - _phase_t > 1.5:
 				var c = scene.local_lobby_player_controls[0]
-				c.set_player_ready(true)
+				if not c.get("is_ready"):
+					c.set_player_ready(true)
 				print("[bench] bots test: lobby has %d players, countdown" % scene.player_data.size())
 				_bots_phase = 3
 		3:

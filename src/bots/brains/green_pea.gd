@@ -25,7 +25,12 @@ func started() -> void:
 		_coach = handler.get("coach")
 		if _coach:
 			_tree = _coach.get("anim_tree_coach")
-	_fork_goal = FORK_FULL[level] + rng.randi_range(-1, 2)
+	_fork_goal = _goal()
+
+
+## Bolder bots load the fork more before eating.
+func _goal() -> int:
+	return clampi(FORK_FULL[level] + int(round((nerve() - 0.5) * 6.0)) + rng.randi_range(-1, 2), 2, 15)
 
 
 func _find_coach_handler() -> Node:
@@ -72,7 +77,7 @@ func think(delta: float) -> void:
 	if on_fork >= _fork_goal or (left <= 0 and on_fork > 0):
 		tap("action_2")
 		bites += 1
-		_fork_goal = FORK_FULL[level] + rng.randi_range(-1, 2)
+		_fork_goal = _goal()
 		wait(0.95)                       # the eating animation
 	elif left > 0:
 		tap("action_1")
