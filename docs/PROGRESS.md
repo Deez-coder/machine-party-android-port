@@ -288,3 +288,5 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   problem, Low is capped at 30 fps, Chisel on Medium is GPU-bound (advice given, no code change).
 - 2026-12-05: **release 1.1.0** (version code 3, same test key): `.work/share/PartyPort-1.1.0.apk`, APK audit 0
   problems; installed and checked on the user's phone (all fixes work). Source pushed; the user uploads the release.
+- 2026-12-05: 1.1.0 published by the user on GitHub Releases (APK SHA-256 2d5b4e54...e81e102, signer 0ebfffd4...be60).
+  Open: Disco Dodge and DVD Roomba bots survive only briefly; Exynos tester to retry 1.1.0 on Low with 60 fps cap.
