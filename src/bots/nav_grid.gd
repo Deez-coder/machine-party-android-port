@@ -26,6 +26,9 @@ var space: PhysicsDirectSpaceState3D
 var exclude: Array[RID] = []
 var mask := 1
 var walkable_count := 0
+var reason := {}                    # cell -> 0 walkable, 1 no floor, 2 body doesn't fit (for the debug picture)
+var _comp := {}                     # cell -> number of its connected patch of floor (built when first needed)
+var _comp_dirty := true
 
 
 ## Build over the area around `points` (Vector3s), for bodies on collision mask `body_mask`, ignoring `skip_rids`
@@ -63,11 +66,13 @@ func build(world: World3D, points: Array, body_mask: int, skip_rids: Array[RID],
 			var c := cell_center(Vector2i(x, z))
 			var ground := _floor_at(c)
 			var ok := not is_nan(ground)
+			reason[Vector2i(x, z)] = 1 if not ok else 0
 			if ok:
 				c.y = ground                         # slopes and steps: check for room above the floor here
 				q.transform = Transform3D(Basis.IDENTITY, c + Vector3.UP * (body_center + LIFT * 0.5))
 				if not space.intersect_shape(q, 1).is_empty():
 					ok = false
+					reason[Vector2i(x, z)] = 2
 			astar.set_point_solid(Vector2i(x, z), not ok)
 			if ok:
 				walkable_count += 1
@@ -96,7 +101,7 @@ func _read_body(body: Node3D) -> void:
 			body_center = y
 			break
 	var cap := CapsuleShape3D.new()
-	cap.radius = body_radius * 0.92
+	cap.radius = body_radius
 	cap.height = maxf(body_height - LIFT, cap.radius * 2.0 + 0.01)
 	_probe = cap
 
@@ -148,15 +153,44 @@ func nearest_walkable(p: Vector3, rings := 10) -> Vector2i:
 	return best
 
 
+## Like nearest_walkable(), but only cells of patch `patch` (the one the bot stands on).
+func nearest_walkable_in(p: Vector3, patch: int, rings := 10) -> Vector2i:
+	var c := cell_of(p)
+	if walkable(c) and patch_of(c) == patch:
+		return c
+	var best := Vector2i(-1, -1)
+	var bd := INF
+	for r in range(1, rings + 1):
+		for dx in range(-r, r + 1):
+			for dz in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var n := c + Vector2i(dx, dz)
+				if walkable(n) and patch_of(n) == patch:
+					var d := cell_center(n).distance_squared_to(Vector3(p.x, origin.y, p.z))
+					if d < bd:
+						bd = d
+						best = n
+		if best.x >= 0:
+			return best
+	return best
+
+
 ## The route from `from` to `to` as cell centres (the last one is `to` itself when it's walkable); empty when there
 ## is no way. Followed with furthest_clear(), which skips ahead to the furthest point still in the clear.
 func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var a := nearest_walkable(from)
-	var b := nearest_walkable(to)
+	var b := nearest_walkable_in(to, patch_of(a)) if a.x >= 0 else Vector2i(-1, -1)
 	var out := PackedVector3Array()
 	if a.x < 0 or b.x < 0:
 		return out
-	for c in astar.get_id_path(a, b, false):
+	var cells := astar.get_id_path(a, b, false)
+	if cells.is_empty():
+		# can't get there: as close as possible, but only when that's near it (else it would end against a wall)
+		cells = astar.get_id_path(a, b, true)
+		if cells.is_empty() or Vector2(cells[cells.size() - 1] - b).length() * CELL > 4.0:
+			return out
+	for c in cells:
 		out.append(cell_center(c))
 	if out.size() > 0 and walkable(cell_of(to)):
 		out[out.size() - 1] = Vector3(to.x, origin.y, to.z)
@@ -169,10 +203,14 @@ func best_reachable(from: Vector3, goals: Array, tries := 12) -> Vector3:
 	var a := nearest_walkable(from)
 	if a.x < 0:
 		return Vector3.INF
+	# a goal on a cell without floor on the map (a drop, a vehicle floor) counts by the walkable cell next to it
 	var cands := []
+	var seen := {}
+	var mine := patch_of(a)
 	for g in goals:
-		var c := cell_of(g)
-		if walkable(c):
+		var c := nearest_walkable_in(g, mine, 6)
+		if c.x >= 0 and not seen.has(c):
+			seen[c] = true
 			cands.append(c)
 	cands.sort_custom(func(x, y) -> bool:
 		return cell_center(x).distance_squared_to(from) < cell_center(y).distance_squared_to(from))
@@ -231,3 +269,51 @@ func block(p: Vector3, radius := 0.6) -> void:
 			var n := c + Vector2i(dx, dz)
 			if astar.is_in_boundsv(n) and Vector2(dx, dz).length() * CELL <= radius + 0.01:
 				astar.set_point_solid(n, true)
+	_comp_dirty = true
+
+
+## Which connected patch of floor a cell belongs to (-1 for none). Small pockets of floor shut in by furniture are
+## patches of their own, so a goal is only worth trying when it's in the same patch as the bot.
+func patch_of(c: Vector2i) -> int:
+	if _comp_dirty:
+		_comp_dirty = false
+		_comp.clear()
+		var size := astar.region.size
+		var next := 0
+		for x in size.x:
+			for z in size.y:
+				var start := Vector2i(x, z)
+				if _comp.has(start) or not walkable(start):
+					continue
+				var stack: Array[Vector2i] = [start]
+				_comp[start] = next
+				while not stack.is_empty():
+					var cur: Vector2i = stack.pop_back()
+					for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						var n: Vector2i = cur + d
+						if not _comp.has(n) and walkable(n):
+							_comp[n] = next
+							stack.append(n)
+				next += 1
+	return int(_comp.get(c, -1))
+
+
+## A picture of the map for debugging: white walkable, red no floor, dark body doesn't fit, blue marks.
+func save_picture(path: String, marks: Array) -> void:
+	var size := astar.region.size
+	var img := Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
+	for x in size.x:
+		for z in size.y:
+			var r: int = reason.get(Vector2i(x, z), 0)
+			var col := Color.WHITE if r == 0 else (Color(0.8, 0.2, 0.2) if r == 1 else Color(0.15, 0.15, 0.15))
+			if astar.is_point_solid(Vector2i(x, z)) and r == 0:
+				col = Color.ORANGE                       # blocked later (a bot got stuck there)
+			img.set_pixel(x, z, col)
+	for m in marks:
+		var c := cell_of(m)
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var n := c + Vector2i(dx, dz)
+				if astar.is_in_boundsv(n):
+					img.set_pixel(n.x, n.y, Color(0.1, 0.3, 1.0))
+	img.save_png(path)

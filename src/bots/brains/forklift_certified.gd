@@ -37,12 +37,24 @@ func _in_my_area(c: Node) -> bool:
 
 
 ## The fork end of the forklift, and which pedal drives toward it.
+## Whether a point is within the area's box (on the ground plan).
+func _inside(area: Node, p: Vector3) -> bool:
+	for c in area.get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
+			var cs := c as CollisionShape3D
+			var l := cs.global_transform.affine_inverse() * p
+			var half: Vector3 = (cs.shape as BoxShape3D).size * 0.5
+			if absf(l.x) < half.x * 0.85 and absf(l.z) < half.z * 0.85:
+				return true
+	return false
+
+
 func _fork_point() -> Vector3:
 	var f = pget("fork_item_position")
 	return (f as Node3D).global_position if f is Node3D else my_pos()
 
 
-func _drive_to(target: Vector3, arrive := 1.2) -> float:
+func _drive_to(target: Vector3, arrive := 1.2, from: Node3D = null) -> float:
 	var me := my_pos()
 	var body := player as Node3D
 	var fwd := -body.global_basis.z                 # left trigger (pedal > 0) moves this way
@@ -51,7 +63,7 @@ func _drive_to(target: Vector3, arrive := 1.2) -> float:
 	fork_dir.y = 0.0
 	var lead := fwd if fork_dir.dot(fwd) >= 0.0 else -fwd     # the fork leads when driving this way
 	var gas_forward := fork_dir.dot(fwd) >= 0.0
-	var to := target - _fork_point()
+	var to := target - (from.global_position if from else _fork_point())
 	to.y = 0.0
 	var dist := to.length()
 	# stuck against something: back off with the wheel turned for a moment
@@ -68,23 +80,32 @@ func _drive_to(target: Vector3, arrive := 1.2) -> float:
 	if now < _reverse_until:
 		go_forward = not go_forward
 		ang = -ang
-	_pedal("left_trigger" if go_forward else "right_trigger", dist > arrive * 0.5)
-	# steering: the wheel turns the body only while moving; the sign flips with the pedal
+	# what the game should end up with: movement_input.z = pedal direction (+ drives toward -basis.z), x = wheel
+	var pedal_cmd := (1.0 if go_forward else -1.0) if dist > arrive * 0.5 else 0.0
 	var pedal := float(pget("pedal", 0.0))
 	var want := clampf(ang * 1.4, -1.0, 1.0)
-	var sx := 0.0
+	var steer_cmd := 0.0
 	if absf(ang) > 0.06:
-		sx = signf(want) * (1.0 if pedal >= 0.0 else -1.0)
-	stick(Vector2(sx * clampf(absf(want) + 0.3, 0.0, 1.0), 0.0))
+		# the wheel turns the body only while moving, and its effect flips with the pedal
+		steer_cmd = signf(want) * (1.0 if pedal >= 0.0 else -1.0) * clampf(absf(want) + 0.3, 0.0, 1.0)
+	# the game turns the stick and triggers by scene_rotation before using them: send them turned back
+	var u := Vector3(steer_cmd, 0.0, pedal_cmd).rotated(Vector3.UP, -deg_to_rad(float(pget("scene_rotation", 0.0))))
+	stick(Vector2(u.x, 0.0))
+	if u.z > 0.05:
+		_pedal("left_trigger", true, absf(u.z))
+	elif u.z < -0.05:
+		_pedal("right_trigger", true, absf(u.z))
+	else:
+		_pedal("", false)
 	return dist
 
 
-func _pedal(which: String, on: bool) -> void:
+func _pedal(which: String, on: bool, strength := 1.0) -> void:
 	if _gas != "" and (_gas != which or not on):
 		release(_gas)
 		_gas = ""
-	if on and _gas == "":
-		press(which)
+	if on:
+		bots.press(device, which, strength)
 		_gas = which
 
 
@@ -100,13 +121,17 @@ func think(_delta: float) -> void:
 		var area := _my_area()
 		if area == null:
 			return
+		# the crate rides on the fork as a picture (the real one waits hidden): steer the fork into the area
 		var left := _drive_to(area_center(area), 1.5)
-		dbg("to area %.1f m, pedal %.2f steering %.2f, me %s area %s" % [left, float(pget("pedal", 0.0)),
-				float(pget("steering", 0.0)), my_pos(), area_center(area)], "fa", 1.0)
-		if left < 1.6 and not pget("is_fork_down", true):
+		var inside := _inside(area, _fork_point())
+		dbg("to area %.1f m, inside %s, pedal %.2f steering %.2f, fork %s local %s" % [left, inside,
+				float(pget("pedal", 0.0)), float(pget("steering", 0.0)), _fork_point(),
+				(player as Node3D).global_transform.affine_inverse() * _fork_point()], "fa", 1.0)
+		if (left < 1.6 or inside) and not pget("is_fork_down", true):
 			_pedal("", false)
 			tap("action_1")                       # lower: the crate is placed
 			delivered += 1
+			_reverse_until = now + 1.0 + 0.7       # then backs away from it before looking for the next
 			wait(0.7 + reaction() * 0.5)
 		return
 	if not pget("is_fork_down", true):
@@ -126,8 +151,11 @@ func think(_delta: float) -> void:
 		stick(Vector2.ZERO)
 		return
 	_drive_to(_crate.global_position, 1.0)
+	# only a crate that isn't already in my own area (not the one just put down there)
 	var in_reach = pget("in_fork_range", [])
-	if in_reach is Array and not in_reach.is_empty():
+	var worth := in_reach is Array and (in_reach as Array).any(func(c) -> bool:
+		return is_instance_valid(c) and not _in_my_area(c))
+	if worth:
 		if mistake():
 			wait(reaction())                      # fumbled: overshoots, tries again
 			return

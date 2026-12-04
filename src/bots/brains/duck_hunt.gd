@@ -11,12 +11,14 @@ var _is_hunter := false
 # hunter
 var _prey: Node3D = null
 var _prey_since := 0.0
-var _on_target_since := -1.0
+
 var _aim_offset := Vector3.ZERO
 var shots := 0
 var _lost_at := -1.0
 var _early := false
 var _scoped := false
+var _on_time := 0.0
+var _need_on := -1.0
 var _look_at := Vector3.ZERO
 var _last_seen := Vector3.INF
 var _sweep_t := 0.0
@@ -24,6 +26,8 @@ var _sweep_t := 0.0
 var _zig := 0.0
 var _zig_t := 0.0
 var _crouch_until := -1.0
+var _planned := false
+var _route: Array = []        # this duck's own waypoints across the field to the finish
 var _noticed_at := -1.0
 
 
@@ -35,7 +39,7 @@ func player_changed() -> void:
 	var s: Script = player.get_script() if player else null
 	_is_hunter = s != null and String(s.get_global_name()) == "DuckHuntHunterPlayer"
 	_prey = null
-	_on_target_since = -1.0
+	_on_time = 0.0
 	steer(Vector2.ZERO)
 	for a in ["action_2"]:
 		if held(a):
@@ -96,6 +100,8 @@ func _hunter(_delta: float) -> void:
 		steer(Vector2.ZERO)
 		return
 	var seen := _ducks().filter(_can_see)
+	dbg("hunter: %d ducks, %d seen, prey %s, scoped %s, can_shoot %s" % [_ducks().size(), seen.size(), _prey != null,
+			float(pget("zoom_fov_index", 0)) > 0.0, pget("can_shoot", false)], "h", 2.0)
 	if _prey != null and (not is_instance_valid(_prey) or not seen.has(_prey)):
 		# lost sight: keeps looking at the spot for a moment, as people do, then lets it go
 		if now - _lost_at > 0.6 + reaction():
@@ -113,6 +119,8 @@ func _hunter(_delta: float) -> void:
 			_aim_offset = Vector3(rng.randf_range(-1.2, 1.2), rng.randf_range(-0.6, 0.6), 0.0)
 			_early = mistake()
 			_scoped = false
+			_on_time = 0.0
+			_need_on = -1.0
 			wait(reaction())
 			return
 		# nobody in view: scan where ducks have to come through - first where one was last seen, then points along
@@ -141,20 +149,27 @@ func _hunter(_delta: float) -> void:
 	if ray is RayCast3D and (ray as RayCast3D).is_colliding():
 		hit = (ray as RayCast3D).get_collider()
 	var on_duck: bool = hit != null and hit.get("player") != null and hit.get("player").get("active") == true
+	dbg("aim err %.3f, laser on %s" % [err.length(), (hit.get_script().get_global_name() if hit and hit.get_script() else (hit.get_class() if hit else "-"))], "aim", 1.0)
 	if not pget("can_shoot", false):
-		_on_target_since = -1.0
+		_on_time = 0.0
 		return
+	# time on target builds up while the laser is on the duck and drains slowly when it slips off, so a duck that
+	# moves under the dot still gets shot; the trigger delay is rolled once per aim
+	if _need_on < 0.0:
+		_need_on = reaction() * 0.5
 	if on_duck:
-		if _on_target_since < 0.0:
-			_on_target_since = now
-		if now - _on_target_since >= reaction() * 0.6:
-			_fire()
+		_on_time += _dt
 	else:
-		_on_target_since = -1.0
+		_on_time = maxf(0.0, _on_time - _dt * 0.5)
+	if _on_time > 0.0 and _on_time >= _need_on:
+		_fire()
+	elif seen.has(_prey) and err.length() < 0.02 and _scoped and now - _prey_since > 1.2 + _need_on:
+		# lined up on a duck the bot can see for a while: fires on the aim alone (the laser can catch cover)
+		_fire()
+	elif _early and err.length() < 0.03 and seen.has(_prey):
 		# a nervous finger, once per aim: fires when it's almost on
-		if _early and err.length() < 0.03 and seen.has(_prey):
-			_early = false
-			_fire()
+		_early = false
+		_fire()
 
 
 ## A point on the ducks' route to look at: the last place a duck was seen (once), else somewhere between the duck
@@ -178,7 +193,9 @@ func _scan_point() -> Vector3:
 func _fire() -> void:
 	tap("action_1")
 	shots += 1
-	_on_target_since = -1.0
+	_on_time = 0.0
+	_need_on = -1.0
+	_prey_since = now
 	_scoped = false
 	_early = mistake()
 	wait(0.35)
@@ -219,6 +236,32 @@ func _aimed_at() -> float:
 	return (-c.global_basis.z).angle_to(to)
 
 
+## Each duck its own way across: one to three waypoints spread to the sides of the straight line (each bot leans to
+## its own side), snapped to walkable floor.
+func _plan_route(keep_side := 0.0) -> void:
+	_route.clear()
+	var start := my_pos()
+	var d := _finish() - start
+	d.y = 0.0
+	if d.length() < 20.0:
+		return
+	var across := d.cross(Vector3.UP).normalized()
+	var width := minf(16.0, d.length() * 0.3)
+	var lean: float = keep_side if keep_side != 0.0 else [-0.6, 0.6, -0.2, 0.2][(device - 40) % 4]
+	var n := rng.randi_range(1, 3)
+	var nav = bots.nav_for(self)
+	for i in n:
+		var t := (i + 1.0) / (n + 1.0) + rng.randf_range(-0.08, 0.08)
+		var lat := clampf(lean + rng.randf_range(-0.6, 0.6), -1.0, 1.0) * width
+		var p := start + d * t + across * lat
+		if nav:
+			var c: Vector2i = nav.nearest_walkable(p, 12)
+			if c.x < 0:
+				continue
+			p = nav.cell_center(c)
+		_route.append(p)
+
+
 func _duck(delta: float) -> void:
 	if not pget("active", false):
 		steer(Vector2.ZERO)
@@ -238,6 +281,8 @@ func _duck(delta: float) -> void:
 		else:
 			_zig = -signf(_zig if _zig != 0.0 else 1.0)    # swerve the other way
 			_zig_t = rng.randf_range(0.5, 1.0)
+			if rng.randf() < 0.35:
+				_plan_route(rng.randf_range(-1.0, 1.0))    # spooked: takes another way from here
 	if now < _crouch_until:
 		if not held("action_2"):
 			press("action_2")
@@ -255,7 +300,18 @@ func _duck(delta: float) -> void:
 	var ahead := minf(to.length(), 8.0)
 	var area = minigame().get("finish_area") if minigame() else null
 	var left: float
-	if to.length() > 25.0 or area == null:
+	if not _planned:
+		_planned = true
+		_plan_route()
+	while not _route.is_empty() and (my_pos().distance_to(_route[0]) < 3.0
+			or (_route[0] - my_pos()).dot(fwd) < -2.0 and to.length() < (_finish() - _route[0]).length()):
+		_route.pop_front()                                  # reached, or already past it
+	if not _route.is_empty() and to.length() > 25.0:
+		var wp: Vector3 = _route[0]
+		left = nav_to(wp + side * _zig * 2.0, 0.0)
+		if not nav_ok():
+			_route.pop_front()
+	elif to.length() > 25.0 or area == null:
 		left = nav_to(my_pos() + fwd * ahead + side * _zig * 3.0, 0.0)
 	else:
 		left = nav_into(area)                                # the last stretch: anywhere into the finish zone

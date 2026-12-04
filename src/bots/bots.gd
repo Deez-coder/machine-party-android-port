@@ -311,6 +311,9 @@ func _game_tick(delta: float) -> void:
 		var mg := holder.get_node_or_null(NodePath(context)) if holder else null
 		_views.apply(context, mg, func(d: int) -> bool: return bots.has(d))
 	if get_tree().paused or (has_node(^"/root/PauseMenu") and get_node(^"/root/PauseMenu").get("active")):
+		if debug and Engine.get_process_frames() % 300 == 0:
+			print("[port] bots: paused (tree %s, pause menu %s)" % [get_tree().paused,
+					get_node(^"/root/PauseMenu").get("active") if has_node(^"/root/PauseMenu") else "-"])
 		return
 	for dev in bots:
 		if not _brains.has(dev):
@@ -388,6 +391,9 @@ func nav_for(brain) -> RefCounted:
 	grid.build((brain.player as Node3D).get_world_3d(), brain.nav_points(), (brain.player as CollisionObject3D).collision_mask,
 			rids, (brain.player as Node3D).global_position.y, brain.player as Node3D)
 	_nav[key] = grid
+	if debug:
+		var marks: Array = brain.nav_points()
+		grid.save_picture("user://navmap_%s.png" % _brain_context, marks)
 	print("[port] bots: walk map for %s: %d walkable cells of %d, %d ms (body r %.2f h %.1f)" % [_brain_context,
 			grid.walkable_count, grid.astar.region.size.x * grid.astar.region.size.y, Time.get_ticks_msec() - t0,
 			grid.body_radius, grid.body_height])

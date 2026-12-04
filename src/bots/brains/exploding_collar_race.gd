@@ -14,12 +14,16 @@ var _sonar_r := 0.0
 var _lane := 0.0                 # preferred x, so bots don't all walk one line
 var _lane_t := 0.0
 var pings := 0
+var _best_z := INF
 var _ignored := {}              # warnings it decided to push through
 var _start_z := 0.0
 
 
 func started() -> void:
 	_lane = [-5.5, -1.8, 1.8, 5.5][(device - 40) % 4] + rng.randf_range(-0.8, 0.8)   # each bot its own line
+	# and its own start: a blast hurts everyone within ~5 m, and the field is too narrow to be that far apart side by
+	# side, so they spread out front to back too
+	wait(((device - 40) % 4) * rng.randf_range(0.9, 1.6))
 	_start_z = my_pos().z
 
 
@@ -60,6 +64,7 @@ func think(delta: float) -> void:
 			release("action_1")
 		return
 	var me := my_pos()
+	_best_z = minf(_best_z, me.z)
 	# any mine flashing red right now (anyone's sonar reached it) is seen by everyone: remember where it is
 	_watch_pings(me)
 	# sonar in progress: the ring grows (0.5 per second up to 4 m); mines inside it ping and are remembered
@@ -128,8 +133,8 @@ func think(delta: float) -> void:
 		for o in others():
 			if o.get("active") == true:
 				var od := Vector2((me + dir).x - o.global_position.x, (me + dir).z - o.global_position.z).length()
-				if od < 5.5:
-					score -= (5.5 - od) * 0.25
+				if od < 6.0:
+					score -= (6.0 - od) * 0.6
 		if score > best_score:
 			best_score = score
 			best = dir
@@ -138,4 +143,5 @@ func think(delta: float) -> void:
 
 
 func summary() -> String:
-	return "%d pings, %.0f m%s" % [pings, absf(_start_z - my_pos().z), "" if pget("active", false) else ", out"]
+	var went := absf(_start_z - _best_z) if _best_z < INF else 0.0
+	return "%d pings, %.0f m%s" % [pings, went, ", finished" if went > 80.0 else ("" if pget("active", false) else ", out")]

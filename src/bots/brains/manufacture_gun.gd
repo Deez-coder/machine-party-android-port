@@ -45,6 +45,15 @@ func nav_points() -> Array:
 	return pts
 
 
+var _backing := false
+var _skip := {}                 # part -> time until it's tried again
+var _target_since := 0.0
+
+
+func _skipped(it) -> bool:
+	return float(_skip.get(it, -INF)) > now
+
+
 func _items() -> Array:
 	var m := minigame()
 	var arr = m.get("items") if m else null
@@ -59,7 +68,19 @@ func _needed() -> int:
 	return int(seq[i]) if seq is Array and i >= 0 and i < seq.size() else 0
 
 
+func _any_bench_in_range() -> bool:
+	var arr = pget("interacts_in_range", [])
+	return arr is Array and (arr as Array).any(func(x) -> bool:
+		return is_instance_valid(x) and String(x.get_script().get_global_name()) == "ManufactureGunWorkstation")
+
+
+## The first thing of class `cls` in reach; for benches, my own bench comes first (the game ignores presses while
+## someone else's bench is in reach).
 func _in_range(cls: String) -> Node:
+	if cls == "ManufactureGunWorkstation":
+		var arr0 = pget("interacts_in_range", [])
+		if arr0 is Array and (arr0 as Array).has(_bench):
+			return _bench
 	var arr = pget("interacts_in_range", [])
 	if arr is Array:
 		for x in arr:
@@ -68,8 +89,20 @@ func _in_range(cls: String) -> Node:
 	return null
 
 
+## Walk to the bench; the walk map ends a little short of it (the bench itself isn't floor), so the last steps are
+## straight at it until it's in reach.
+func _to_bench() -> void:
+	var d := _bench.global_position - my_pos()
+	d.y = 0.0
+	if d.length() < 3.5 and _in_range("ManufactureGunWorkstation") != _bench:
+		go_dir(d.normalized())
+	else:
+		nav_to(_bench.global_position, 1.0)
+
+
 func think(_delta: float) -> void:
 	if not pget("active", false) or pget("finished", false):
+		dbg("idle: active %s finished %s" % [pget("active", false), pget("finished", false)], "mi", 3.0)
 		steer(Vector2.ZERO)
 		return
 	if _bench == null:
@@ -87,14 +120,19 @@ func think(_delta: float) -> void:
 		if o.get("has_gun") and o.get("active"):
 			danger.append(o.global_position)
 	if holding != 0:
-		# bring it to the bench
-		if _wrong_carry and my_pos().distance_to(_bench.global_position) > 4.0:
-			tap("action_2")                      # drop the wrong part away from the bench
+		if _wrong_carry:
+			# refused: walk away from every bench (a part can only be dropped with no bench in reach), then drop it
+			if _any_bench_in_range() or my_pos().distance_to(_bench.global_position) < 3.0:
+				go_dir(away_from([_bench.global_position], 8.0).normalized() if my_pos().distance_to(_bench.global_position) > 0.1 else Vector3.FORWARD)
+				return
+			steer(Vector2.ZERO)
+			tap("action_2")                      # drop it
 			_wrong_carry = false
 			wait(reaction())
 			return
-		nav_to(_bench.global_position, 1.0)
-		if _in_range("ManufactureGunWorkstation"):
+		# bring it to my own bench
+		_to_bench()
+		if _in_range("ManufactureGunWorkstation") == _bench:
 			steer(Vector2.ZERO)
 			tap("action_2")
 			if holding == _needed():
@@ -104,8 +142,8 @@ func think(_delta: float) -> void:
 			wait(reaction() + 0.2)
 		return
 	if _bench.get("has_gun"):
-		nav_to(_bench.global_position, 1.0)
-		if _in_range("ManufactureGunWorkstation"):
+		_to_bench()
+		if _in_range("ManufactureGunWorkstation") == _bench:
 			tap("action_1")
 			wait(reaction())
 		return
@@ -117,13 +155,28 @@ func think(_delta: float) -> void:
 		var want := need
 		if mistake():
 			want = rng.randi_range(1, 5)                 # mixed up two parts
-		_target = nearest(_items(), func(it) -> bool: return int(it.get("variation")) == want)
+		var prev := _target
+		_target = nearest(_items(), func(it) -> bool: return int(it.get("variation")) == want and not _skipped(it))
 		if _target == null:
-			_target = nearest(_items(), func(it) -> bool: return int(it.get("variation")) == need)
+			_target = nearest(_items(), func(it) -> bool: return int(it.get("variation")) == need and not _skipped(it))
+		if _target != prev:
+			_target_since = now
 	if _target == null:
 		steer(Vector2.ZERO)
 		return
-	nav_to(_target.global_position, 0.8)
+	if now - _target_since > 6.0:
+		# can't get at this one (deep on a table, behind others): another of the same kind, this one later
+		dbg("can't get the part at %s, trying another" % _target.global_position, "skip", 1.0)
+		_skip[_target] = now + 20.0
+		_target = null
+		_next_look = 0.0
+		return
+	var d := _target.global_position - my_pos()
+	d.y = 0.0
+	if d.length() < 3.0 and not _in_range("ManufactureGunItem"):
+		go_dir(d.normalized())                      # the last steps straight at it (the table isn't floor)
+	else:
+		nav_to(_target.global_position, 0.8)
 	if _in_range("ManufactureGunItem") == _target or (_in_range("ManufactureGunItem") and my_pos().distance_to(_target.global_position) < 1.0):
 		steer(Vector2.ZERO)
 		tap("action_1")
@@ -137,12 +190,27 @@ func _hunt() -> void:
 	if _victim == null:
 		steer(Vector2.ZERO)
 		return
-	var dist := nav_to(_victim.global_position, 0.0)
-	if dist < 1.6:
+	var area = pget("gun_shot_area")
+	var lined_up: bool = area is Area3D and (area as Area3D).get_overlapping_bodies().has(_victim)
+	var to: Vector3 = _victim.global_position - my_pos()
+	to.y = 0.0
+	var dist := to.length()
+	dbg("hunt: victim %.1f m, lined up %s, cooldown %.1f" % [dist, lined_up, float(pget("shoot_cooldown_timer", 0.0))], "mh", 1.5)
+	# the gun hits a zone a few metres in front of the barrel, not point-blank: keep 4-11 m off and face the target
+	if dist < 3.5:
+		_backing = true
+	elif dist > 6.0:
+		_backing = false
+	if _backing:
+		go_dir(-to.normalized())                    # step back (facing away), then turn round to it
+	elif dist > 10.0:
+		nav_to(_victim.global_position, 0.0)
+	elif not lined_up:
+		go_dir(to.normalized())                     # walking at it turns the body, and the gun, to face it
+	else:
 		steer(Vector2.ZERO)
 	if pget("shoot_cooldown_timer", 1.0) <= 0.0:
-		var area = pget("gun_shot_area")
-		if area is Area3D and (area as Area3D).get_overlapping_bodies().has(_victim):
+		if lined_up:
 			# lined up: pulls the trigger after a moment (or too early, and misses)
 			bots.get_tree().create_timer(reaction() * 0.4, false).timeout.connect(func() -> void: tap("action_1"))
 			shots += 1

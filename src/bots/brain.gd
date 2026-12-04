@@ -248,7 +248,7 @@ func others() -> Array:
 
 ## Where this bot's player stands.
 func my_pos() -> Vector3:
-	return (player as Node3D).global_position if player is Node3D else Vector3.ZERO
+	return (player as Node3D).global_position if is_instance_valid(player) and player is Node3D else Vector3.ZERO
 
 
 # --- moving around -------------------------------------------------------------------------------------------------------
@@ -412,7 +412,16 @@ func nav_points() -> Array:
 var _wp := 0
 var _best_left := INF
 var _progress_t := 0.0
+var _last_nav_call := -INF
+var _stuck_from := Vector3.INF
+var _last_stuck_at := Vector3.INF
+var _stuck_count := 0
 var _no_way_logged := false
+
+## False when the last nav_to found no way on the walk map to its goal (so the caller can pick another goal).
+func nav_ok() -> bool:
+	return bots.nav_for(self) == null or not _path.is_empty()
+
 
 func nav_to(target: Vector3, slow := 1.2) -> float:
 	var nav = bots.nav_for(self)
@@ -432,21 +441,43 @@ func nav_to(target: Vector3, slow := 1.2) -> float:
 		if not _no_way_logged:
 			_no_way_logged = true
 			dbg("no way found on the walk map to %s" % target)
-		return go_to(target, slow)
-	# no progress for a while: whatever is in the way isn't on the map - mark it blocked (for every bot) and re-plan
-	if left < _best_left - 0.5:
-		_best_left = left
+		# close by: straight there; far with no way known: don't walk into the wall in between
+		if left < 4.0:
+			return go_to(target, slow)
+		steer(Vector2.ZERO)
+		return left
+	# Stuck against something the map doesn't have: only time spent actually walking the route counts (a pause -
+	# waiting, crouching, hiding, standing in a nook - starts the clock afresh), the bot must stay on one spot
+	# (moving at all, even sideways or being shoved, isn't stuck), and a player in the way isn't a wall.
+	if now - _last_nav_call > 0.3 or left < _best_left - 0.5 or me.distance_to(_stuck_from) > 1.0:
+		_best_left = minf(left, _best_left) if now - _last_nav_call <= 0.3 else left
 		_progress_t = now
+		_stuck_from = me
 	elif now - _progress_t > 5.0 and left > 1.5:
 		var ahead := (_path[_wp] - me)
 		ahead.y = 0.0
 		var spot: Vector3 = me + ahead.normalized() * (float(nav.body_radius) + 0.5)
-		nav.block(spot, nav.body_radius * 0.8)
-		dbg("stuck near %s: marked %s blocked, re-planning" % [me, spot])
+		var person_there := false
+		for o in others():
+			if o.global_position.distance_to(spot) < float(nav.body_radius) * 2.5:
+				person_there = true
+		if not person_there:
+			# stuck again near the same place: block a bigger patch each time
+			if me.distance_to(_last_stuck_at) < 3.0:
+				_stuck_count += 1
+			else:
+				_stuck_count = 1
+			_last_stuck_at = me
+			var r: float = float(nav.body_radius) * (0.8 + 0.6 * (_stuck_count - 1))
+			nav.block(spot, r)
+			dbg("stuck near %s (%d): marked %s blocked (%.1f m), re-planning" % [me, _stuck_count, spot, r])
 		_progress_t = now
+		_stuck_from = me
 		_best_left = left
 		_path = PackedVector3Array()
+		_last_nav_call = now
 		return left
+	_last_nav_call = now
 	if Vector2(_path[_wp].x - me.x, _path[_wp].z - me.z).length() < 0.6 and _wp < _path.size() - 1:
 		_wp = nav.furthest_clear(me, _path, _wp + 1)
 	if _wp >= _path.size() - 1:
@@ -484,7 +515,14 @@ func area_spots(area: Node) -> Array:
 					p.y = my_pos().y
 					out.append(p)
 	if out.is_empty():
-		out.append(area_center(area))
+		# another shape (a desk, a cabinet): spots in rings around it - the floor next to it is where a person stands
+		var c := area_center(area)
+		out.append(c)
+		for r in [1.0, 1.8, 2.6]:
+			for k in 8:
+				var p: Vector3 = c + Vector3(r, 0.0, 0.0).rotated(Vector3.UP, TAU * k / 8.0)
+				p.y = my_pos().y
+				out.append(p)
 	return out
 
 
@@ -500,5 +538,13 @@ func nav_into(area: Node, slow := 0.0) -> float:
 	if _zone_goal == Vector3.INF or now - _zone_t > 3.0:
 		_zone_t = now
 		_zone_goal = nav.best_reachable(my_pos(), area_spots(area))
-		dbg("zone goal %s" % _zone_goal)
-	return nav_to(_zone_goal if _zone_goal != Vector3.INF else area_center(area), slow)
+		dbg("zone goal %s" % _zone_goal, "zg", 3.0)
+	if _zone_goal == Vector3.INF:
+		return nav_to(area_center(area), slow)
+	var left := nav_to(_zone_goal, slow)
+	if left < 1.2:
+		# at the edge of the zone (its inside may not be on the map): walk straight on in
+		var into := area_center(area) - my_pos()
+		into.y = 0.0
+		go_dir(into.normalized())
+	return left

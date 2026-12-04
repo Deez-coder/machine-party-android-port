@@ -172,6 +172,12 @@ docs/PERFORMANCE.md 2b.
   is used and no game script is changed.
 - **Walk map for bots** (`src/bots/nav_grid.gd`): a floor grid sampled with physics once per minigame, A* routes
   around walls and furniture. *Why:* the office, the workshop and the duck field have no navigation mesh.
+  Uses the players' real body capsule; zones are reached by their nearest reachable floor; a bot stuck for 5 s while
+  walking marks the spot ahead blocked and re-plans; no walking straight at a far goal with no route.
+- **Bots that don't know more than a person** (Knife at the Office): sight needs a clear line and light (close by, a
+  flashlight beam, or the other's lit flashlight), hearing picks up running nearby; hunters search where they last
+  saw or heard someone, survivors switch the light off and hide out of sight. Duck Hunt ducks take their own ways
+  across; the sniper fires once its laser rests on a duck. Forklift bots no longer re-lift the crate they delivered.
 - **Bots' split-screen views aren't drawn** (`src/bots/bot_views.gd`, multiplayer.ini `show_bot_screens`): in Knife at
   the Office, Chisel Gauntlet and Duck Hunt a bot's view is hidden and its viewport stops rendering, and the people's
   views take the screen with the minigame's own layout. *Why:* each view is a full extra render, for nobody.

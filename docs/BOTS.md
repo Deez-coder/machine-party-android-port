@@ -55,9 +55,9 @@ files but are not in its playlist list, so they have none.)
 | Collar Race | walks to the finish on its own line; when the collar warns about an unseen mine it may stop and ping, then walks around mines that pinged; pings less with the harvester close |
 | Train Race | runs for a free green nook when they open, stays in, shoves; steps back out when they close |
 | Manufacture Gun | reads its bench for the next part, fetches it, puts it in; sometimes grabs a lookalike and drops it when refused; takes the gun and hunts |
-| Forklift | drives fork first to a crate, lifts it, drives it to its own area and lowers it; bold bots take crates from other areas; backs up when stuck |
-| Knife at the Office | searches furniture; as hunter chases whoever it can see; as survivor runs from hunters it can see, otherwise moves quietly or holds still |
-| Duck Hunt | hunter: swings the scope onto a duck, settles, fires; duck: zig-zags to the finish, ducks or swerves when it notices the scope on it |
+| Forklift | drives fork first to a crate, lifts it, drives the fork into its own area and lowers it there, then backs away (never lifts a crate already in its own area); bold bots take crates from other areas; backs up when stuck |
+| Knife at the Office | searches furniture (walks to the free floor next to it, skips pieces it can't reach). In the dark it knows only what a person would: someone close by in the light around each player, someone in its flashlight beam, someone carrying a lit flashlight, running footsteps nearby, never through walls. Hunter: flashlight on, chases what it sees, goes to where it last saw or heard someone and checks the hiding spots there, else sweeps the office. Survivor: light off when a hunter is about, hides out of the hunter's line of sight and holds still, runs when it comes close |
+| Duck Hunt | hunter: only aims at ducks it can see, scopes in (the laser shows only when scoped), fires once the laser has rested on a duck for a moment, scans the ducks' route when it sees none; duck: each takes its own way across (one to three waypoints spread to the sides), zig-zags, ducks or swerves when it notices the scope on it and sometimes changes its way then |
 
 ## Bots that play like people
 
@@ -72,12 +72,22 @@ whoever is in reach, bots and people alike; they don't single out the person.
 ## Finding the way
 
 Knife at the Office, Manufacture Gun and Duck Hunt have walls, furniture and fences, and the game has no navigation
-mesh. `src/bots/nav_grid.gd` samples the floor once per minigame with the physics engine (1 m cells: floor under the
-spot, slopes allowed, room for a body at knee and chest height, players ignored) into an AStarGrid2D shared by all
-bots (20-40 ms to build). `brain.gd` `nav_to()` asks it for a route, smooths it (skips waypoints when the way past
-them is clear, so bots cut corners) and re-plans every 1.5 s or when the target moves. Areas such as finish zones,
-delivery zones and nooks are aimed at by the middle of their collision shapes (`area_center()`), since an area's own
-origin can be metres away. (The PC mod builds a similar grid; ours is written from scratch.)
+mesh. `src/bots/nav_grid.gd` samples the floor once per minigame with the physics engine into an AStarGrid2D shared
+by all bots (0.5 m cells; the floor height under each cell by a ray; room checked with the players' own body
+capsule, read from the player scene; players ignored). `brain.gd` `nav_to()` asks it for a route, heads for the
+furthest route point it can reach in a straight line (a capsule sweep, so bots cut corners like people) and re-plans
+every 1.5 s or when the target moves. With no route it walks straight only when the goal is within 4 m, so it
+doesn't walk into the wall in between; `nav_ok()` tells the brain to pick another goal.
+
+Zones (finish lines, search zones of furniture, delivery areas) are aimed at by `nav_into()`: the reachable floor
+cell nearest any spot of the zone (box zones are sampled across, other shapes in rings around their middle), then
+straight in. An area's own origin can be metres from its shape, so its middle is `area_center()`.
+
+**Stuck.** Only time spent actually walking a route counts (waiting, hiding or standing in a nook starts the clock
+afresh), the bot must stay on one spot (being shoved or moving sideways isn't stuck) and a player in the way isn't
+a wall. After 5 s the spot ahead is marked blocked on the map (`block()`) and the route re-planned; stuck again near
+the same place marks a wider spot each time. The test runner (`.work/net/run_bots_each.sh`, one process per
+minigame) ends a run that takes too long and reports it as "TIMED OUT".
 
 ## Bots' screens aren't drawn
 
