@@ -317,6 +317,7 @@ func _unstick(dir: Vector3) -> Vector3:
 		_stuck_t = maxf(_stuck_t - get_physics_delta() * 2.0, 0.0)
 	if _stuck_t > 0.6:
 		_stuck_t = 0.0
+		_path_t = -INF                               # caught on something: plan the way again
 		_side_sign = -1.0 if rng.randf() < 0.5 else 1.0
 		_side_until = now + rng.randf_range(0.4, 0.9)
 	return dir
@@ -406,25 +407,52 @@ func nav_points() -> Array:
 
 
 ## Walk to `target` around walls and furniture (PortBots' walk map); returns the straight distance left.
-## Re-plans every 1.5 s or when the target has moved, like a person glancing at the room again.
+## Re-plans every 1.5 s or when the target has moved, like a person glancing at the room again; between plans it
+## heads for the furthest point of the route it can walk straight to.
+var _wp := 0
+var _best_left := INF
+var _progress_t := 0.0
+var _no_way_logged := false
+
 func nav_to(target: Vector3, slow := 1.2) -> float:
 	var nav = bots.nav_for(self)
 	if nav == null:
 		return go_to(target, slow)
 	var me := my_pos()
 	if _path.is_empty() or now - _path_t > 1.5 or _path_goal.distance_to(target) > 1.5:
+		if _path_goal.distance_to(target) > 1.5:
+			_best_left = INF                         # a new goal: progress counts afresh
+			_progress_t = now
 		_path = nav.path(me, target)
 		_path_t = now
 		_path_goal = target
-	if _path.is_empty():
-		return go_to(target, slow)
-	while _path.size() > 1 and Vector2(_path[0].x - me.x, _path[0].z - me.z).length() < 0.7:
-		_path.remove_at(0)
+		_wp = nav.furthest_clear(me, _path, 0) if not _path.is_empty() else 0
 	var left := Vector2(target.x - me.x, target.z - me.z).length()
-	if _path.size() == 1:
-		go_to(target, slow)
+	if _path.is_empty():
+		if not _no_way_logged:
+			_no_way_logged = true
+			dbg("no way found on the walk map to %s" % target)
+		return go_to(target, slow)
+	# no progress for a while: whatever is in the way isn't on the map - mark it blocked (for every bot) and re-plan
+	if left < _best_left - 0.5:
+		_best_left = left
+		_progress_t = now
+	elif now - _progress_t > 5.0 and left > 1.5:
+		var ahead := (_path[_wp] - me)
+		ahead.y = 0.0
+		var spot: Vector3 = me + ahead.normalized() * (float(nav.body_radius) + 0.5)
+		nav.block(spot, nav.body_radius * 0.8)
+		dbg("stuck near %s: marked %s blocked, re-planning" % [me, spot])
+		_progress_t = now
+		_best_left = left
+		_path = PackedVector3Array()
+		return left
+	if Vector2(_path[_wp].x - me.x, _path[_wp].z - me.z).length() < 0.6 and _wp < _path.size() - 1:
+		_wp = nav.furthest_clear(me, _path, _wp + 1)
+	if _wp >= _path.size() - 1:
+		go_to(_path[_path.size() - 1], slow)
 	else:
-		go_to(_path[0], 0.0)
+		go_to(_path[_wp], 0.0)
 	return left
 
 
@@ -439,3 +467,38 @@ func area_center(area: Node) -> Vector3:
 			sum += (c as CollisionShape3D).global_position
 			n += 1
 	return sum / float(n) if n > 0 else (area as Node3D).global_position
+
+
+## Spots on the floor inside an Area3D's box shapes (1 m apart), for "get anywhere into this zone".
+func area_spots(area: Node) -> Array:
+	var out := []
+	if not area is Node:
+		return out
+	for c in area.get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
+			var cs := c as CollisionShape3D
+			var size: Vector3 = (cs.shape as BoxShape3D).size
+			for ix in range(-int(size.x / 2.0), int(size.x / 2.0) + 1):
+				for iz in range(-int(size.z / 2.0), int(size.z / 2.0) + 1):
+					var p := cs.global_transform * Vector3(ix, 0.0, iz)
+					p.y = my_pos().y
+					out.append(p)
+	if out.is_empty():
+		out.append(area_center(area))
+	return out
+
+
+## Walk into a zone (finish line...): to whichever spot inside it is reachable by the shortest route, re-chosen
+## every few seconds. Falls back to the zone's middle.
+var _zone_goal := Vector3.INF
+var _zone_t := -INF
+
+func nav_into(area: Node, slow := 0.0) -> float:
+	var nav = bots.nav_for(self)
+	if nav == null:
+		return go_to(area_center(area), slow)
+	if _zone_goal == Vector3.INF or now - _zone_t > 3.0:
+		_zone_t = now
+		_zone_goal = nav.best_reachable(my_pos(), area_spots(area))
+		dbg("zone goal %s" % _zone_goal)
+	return nav_to(_zone_goal if _zone_goal != Vector3.INF else area_center(area), slow)

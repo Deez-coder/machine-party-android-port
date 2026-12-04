@@ -204,16 +204,22 @@ func remove_bot() -> bool:
 
 ## The device's own copies of the game's actions, as MultiplayerInput makes them for a pad that connects (its own
 ## function asks Godot for the pad's GUID first, which logs an error for a device that doesn't exist).
-func _create_actions(dev: int) -> void:
-	if InputMap.has_action("%daction_1" % dev):
-		return
-	var made := {}
+## Adds only what is missing, so it can be called again: the game erases device actions at times (the local lobby
+## reloads the input map; a pad disconnecting erases every action whose name starts with its number, e.g. pad 4
+## takes "40up" with it), and PortBots puts a bot's back (_keep_actions).
+func _create_actions(dev: int) -> int:
+	var made: Dictionary = MultiplayerInput.device_actions.get(dev, {})
+	var added := 0
 	for core in MultiplayerInput.core_actions:
+		var name := "%d%s" % [dev, core]
+		if InputMap.has_action(name):
+			made[core] = name
+			continue
 		var events := InputMap.action_get_events(core).filter(
 				func(e: InputEvent) -> bool: return e is InputEventJoypadButton or e is InputEventJoypadMotion)
 		if events.is_empty():
 			continue
-		var name := "%d%s" % [dev, core]
+		added += 1
 		InputMap.add_action(name, InputMap.action_get_deadzone(core))
 		for e in events:
 			var copy: InputEvent = e.duplicate()
@@ -221,6 +227,21 @@ func _create_actions(dev: int) -> void:
 			InputMap.action_add_event(name, copy)
 		made[core] = name
 	MultiplayerInput.device_actions[dev] = made
+	return added
+
+
+var _keep_cool := 0.0
+
+func _keep_actions(delta: float) -> void:
+	_keep_cool -= delta
+	if _keep_cool > 0.0:
+		return
+	_keep_cool = 0.5
+	for dev in bots:
+		if not InputMap.has_action("%dpause" % dev) or not InputMap.has_action("%daction_1" % dev):
+			var n := _create_actions(dev)
+			if n > 0:
+				print("[port] bots: %s's controls were erased by the game; put back (%d)" % [bots[dev].name, n])
 
 
 func bot_count() -> int:
@@ -254,6 +275,7 @@ func _process(delta: float) -> void:
 	if bots.is_empty():
 		_release_all()
 		return
+	_keep_actions(delta)
 	var l := lobby()
 	if l != null and l.is_inside_tree():
 		_lobby_tick(l)
@@ -364,10 +386,11 @@ func nav_for(brain) -> RefCounted:
 	var grid = NavGrid.new()
 	var t0 := Time.get_ticks_msec()
 	grid.build((brain.player as Node3D).get_world_3d(), brain.nav_points(), (brain.player as CollisionObject3D).collision_mask,
-			rids, (brain.player as Node3D).global_position.y)
+			rids, (brain.player as Node3D).global_position.y, brain.player as Node3D)
 	_nav[key] = grid
-	print("[port] bots: walk map for %s: %d walkable cells of %d, %d ms" % [_brain_context, grid.walkable_count,
-			grid.astar.region.size.x * grid.astar.region.size.y, Time.get_ticks_msec() - t0])
+	print("[port] bots: walk map for %s: %d walkable cells of %d, %d ms (body r %.2f h %.1f)" % [_brain_context,
+			grid.walkable_count, grid.astar.region.size.x * grid.astar.region.size.y, Time.get_ticks_msec() - t0,
+			grid.body_radius, grid.body_height])
 	return grid
 
 

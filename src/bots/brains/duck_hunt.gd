@@ -17,7 +17,8 @@ var shots := 0
 var _lost_at := -1.0
 var _early := false
 var _scoped := false
-var _sweep := Vector2.ZERO
+var _look_at := Vector3.ZERO
+var _last_seen := Vector3.INF
 var _sweep_t := 0.0
 # duck
 var _zig := 0.0
@@ -103,6 +104,7 @@ func _hunter(_delta: float) -> void:
 			_lost_at = now
 	if _prey != null and seen.has(_prey):
 		_lost_at = -1.0
+		_last_seen = _prey.global_position + Vector3.UP * 0.8
 	if _prey == null:
 		_lost_at = -1.0
 		if not seen.is_empty():
@@ -113,12 +115,14 @@ func _hunter(_delta: float) -> void:
 			_scoped = false
 			wait(reaction())
 			return
-		# nobody in view: sweep the field slowly, no shooting
+		# nobody in view: scan where ducks have to come through - first where one was last seen, then points along
+		# their way from the start to the finish - turning slowly, no shooting
 		_sweep_t -= _dt
 		if _sweep_t <= 0.0:
-			_sweep_t = rng.randf_range(1.0, 2.5)
-			_sweep = Vector2(rng.randf_range(-0.35, 0.35), rng.randf_range(-0.12, 0.12))
-		steer(_sweep)
+			_sweep_t = rng.randf_range(1.2, 2.6)
+			_look_at = _scan_point()
+		var e := _aim_error(_look_at)
+		steer(Vector2(-clampf(e.x * 2.0, -0.45, 0.45), -clampf(e.y * 2.0, -0.3, 0.3)))
 		return
 	var crouch: float = float(_prey.get("crouch_progress") if _prey.get("crouch_progress") != null else 0.0)
 	var aim_point := _prey.global_position + Vector3.UP * lerpf(1.1, 0.6, crouch)
@@ -153,6 +157,24 @@ func _hunter(_delta: float) -> void:
 			_fire()
 
 
+## A point on the ducks' route to look at: the last place a duck was seen (once), else somewhere between the duck
+## start and the finish, a little to either side.
+func _scan_point() -> Vector3:
+	if _last_seen != Vector3.INF:
+		var p := _last_seen
+		_last_seen = Vector3.INF
+		return p
+	var m := minigame()
+	var start := my_pos()
+	var sp = m.get("duck_player_spawn_parent") if m else null
+	if sp is Node3D:
+		start = (sp as Node3D).global_position
+	var finish := _finish()
+	var p := start.lerp(finish, rng.randf_range(0.1, 0.95))
+	var across := (finish - start).cross(Vector3.UP).normalized()
+	return p + across * rng.randf_range(-6.0, 6.0) + Vector3.UP * 0.8
+
+
 func _fire() -> void:
 	tap("action_1")
 	shots += 1
@@ -165,6 +187,9 @@ func _fire() -> void:
 # --- duck ----------------------------------------------------------------------------------------------------------
 func nav_points() -> Array:
 	var pts := [my_pos(), _finish()]
+	var area = minigame().get("finish_area") if minigame() else null
+	if area:
+		pts.append_array(area_spots(area))
 	for o in others():
 		if o.get_script() and String(o.get_script().get_global_name()) == "DuckHuntDuckPlayer":
 			pts.append(o.global_position)
@@ -228,7 +253,12 @@ func _duck(delta: float) -> void:
 	var fwd := to.normalized()
 	var side := fwd.cross(Vector3.UP)
 	var ahead := minf(to.length(), 8.0)
-	var left := nav_to(my_pos() + fwd * ahead + side * _zig * 3.0 if to.length() > 6.0 else _finish(), 0.0)
+	var area = minigame().get("finish_area") if minigame() else null
+	var left: float
+	if to.length() > 25.0 or area == null:
+		left = nav_to(my_pos() + fwd * ahead + side * _zig * 3.0, 0.0)
+	else:
+		left = nav_into(area)                                # the last stretch: anywhere into the finish zone
 	dbg("duck: %.1f m to finish, crouch %s" % [to.length(), held("action_2")], "dk", 2.0)
 	if left < 0.3 and to.length() > 2.0:
 		go_dir(fwd)
