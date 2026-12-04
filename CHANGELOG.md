@@ -48,6 +48,11 @@ docs/PERFORMANCE.md 2b.
   shadows within 16 m of the camera, hard shadows, 85% 3D resolution, 30 fps.
 - **Shadow distance never applies in Knife at the Office**: its walls' shadows hide other players (fog of war); a
   cut-off let light through walls and showed what the game hides.
+- **No dark rooms on phones** (`src/render/mesh_chunks.gd`, Mobile renderer only): a level-sized floor or wall mesh
+  (over 24 m, plain static triangles) is cut into 12 m pieces at load, triangles clipped at the borders, so each
+  piece gets the 8 lights nearest to it. *Why:* in Knife at the Office the floor, walls and baseboards (66 × 66 m)
+  are each reached by all 22 ceiling lights; with only 8 per mesh, rooms away from the middle went dark while
+  their props stayed lit. ~115 ms once at load there.
 - **Mine pings show on phones** (Exploding Collar Race, Mobile renderer only): a mesh there takes at most 8 omni
   lights, ranked by distance over range × energy, so the field's six floodlights always beat a mine's 2 m ping light
   for the ground and the ping only lit the sonar ring. Each ping light now gets a red glow disc on the ground, its
@@ -183,6 +188,7 @@ docs/PERFORMANCE.md 2b.
   flashlight beam, or the other's lit flashlight), hearing picks up running nearby; hunters search where they last
   saw or heard someone, survivors switch the light off and hide out of sight. Duck Hunt ducks take their own ways
   across; the sniper fires once its laser rests on a duck. Forklift bots no longer re-lift the crate they delivered.
+  A Knife bot that can't get into reach of a desk within 10 s tries another.
 - **Bots' split-screen views aren't drawn** (`src/bots/bot_views.gd`, multiplayer.ini `show_bot_screens`): in Knife at
   the Office, Chisel Gauntlet and Duck Hunt a bot's view is hidden and its viewport stops rendering, and the people's
   views take the screen with the minigame's own layout. *Why:* each view is a full extra render, for nobody.

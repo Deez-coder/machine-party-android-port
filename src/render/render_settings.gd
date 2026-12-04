@@ -266,6 +266,8 @@ func _on_node_added(node: Node) -> void:
 		_split_rects.append(node)
 		node.tree_exiting.connect(func(): _split_rects.erase(node), CONNECT_ONE_SHOT)
 		return
+	if _mobile_renderer and node is MeshInstance3D and MeshChunks.wants(node as MeshInstance3D):
+		_cut_later.call_deferred(node)
 	var l := node as Light3D
 	if l != null and _mobile_renderer and not l is DirectionalLight3D and not _point_lights.has(l):
 		_point_lights.append(l)
@@ -322,6 +324,21 @@ func _stats() -> String:
 var _mobile_renderer := RenderingServer.get_current_rendering_method() == "mobile"
 var _point_lights: Array[Light3D] = []
 var _hidden_dark := {}                  # instance id -> true while we keep a zero-brightness light hidden
+
+
+## 7 (Mobile renderer only): level-sized floor and wall meshes are cut into pieces so each gets the lights near it
+## (src/render/mesh_chunks.gd has the why: dark rooms in Knife at the Office on phones).
+const MeshChunks := preload("res://port/render/mesh_chunks.gd")
+
+
+func _cut_later(mi: MeshInstance3D) -> void:
+	if not is_instance_valid(mi) or not mi.is_inside_tree() or not MeshChunks.wants(mi):
+		return
+	var t0 := Time.get_ticks_usec()
+	var n: int = MeshChunks.apply(mi)
+	if n > 0:
+		print("[port] render: %s cut into %d pieces for the light limit (%.1f ms)" % [mi.name, n,
+				(Time.get_ticks_usec() - t0) / 1000.0])
 
 
 ## 6 (Mobile renderer only): Exploding Collar Race's mine pings. A mesh there takes at most 8 omni lights, ranked by

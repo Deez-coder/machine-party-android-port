@@ -13,6 +13,7 @@ extends "res://port/bots/brain.gd"
 const SIGHT := {"easy": 7.0, "normal": 9.0, "hard": 11.0}
 
 var _searchables: Array = []
+var _target_since := 0.0
 var _skip := {}           # searchable -> time until it's tried again (no way to it found)
 var _target: Node3D = null
 var _holding_since := -1.0
@@ -171,6 +172,14 @@ func _search() -> void:
 			return
 		_target = pool[mini(pool.size() - 1, 0 if rng.randf() < 0.7 else 1)]
 		_zone_goal = Vector3.INF
+		_target_since = now
+	if now - _target_since > 10.0:
+		# can't get into reach of this one (a chair in the way...): another one, this one later
+		dbg("can't get to the searchable at %s, picking another" % _target.global_position, "skip", 1.0)
+		_skip[_target] = now + 40.0
+		_target = null
+		steer(Vector2.ZERO)
+		return
 	# the furniture's own spot is inside the desk (not on the walk map): walk to the nearest free spot of its
 	# search zone, then step in
 	if _target is Area3D:
