@@ -1,10 +1,5 @@
 # Party Port
 
-> [!WARNING]
-> **This GitHub repository is the only official source of Party Port.** Only download the app from this repository's
-> [Releases](https://github.com/Deez-coder/machine-party-android-port/releases) page. I can't confirm that a copy from
-> anywhere else is safe, or that it is up to date.
-
 a android port of machine party,supports local play with touch controls or controllers, and online multiplayer with friends.
 
 - **You need to own the game.** The app contains no part of Machine Party: no game files, art, audio, music, scripts or
