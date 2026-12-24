@@ -290,3 +290,9 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   problems; installed and checked on the user's phone (all fixes work). Source pushed; the user uploads the release.
 - 2026-12-05: 1.1.0 published by the user on GitHub Releases (APK SHA-256 2d5b4e54...e81e102, signer 0ebfffd4...be60).
   Open: Disco Dodge and DVD Roomba bots survive only briefly; Exynos tester to retry 1.1.0 on Low with 60 fps cap.
+- 2026-12-07: disk cleanup, about 15 GB freed: old benchmark APKs (`.work/apk/test_*.apk`), PC engine copies except
+  `.work/pc/4.6.3e`, spare packs, the 4.5.2/4.7.2 downloads in `.cache`, old test APKs, phone logs. Kept: `dev.pck`,
+  `4.6.3e/mp.pck`, the 1.0.0 and 1.1.0 APKs, recovered scripts, WebRTC source, engine build caches.
+  `tools/phone_bench.py` defaults to two of the deleted APKs: build new ones before using it.
+- 2026-12-24: the user is submitting 1.1.0 to APKVision (description written; the same APK as on GitHub, checksum
+  compared). README: the "only official source" warning removed at the user's request, pushed.
