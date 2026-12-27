@@ -350,7 +350,7 @@ func _sync_pieces() -> void:
 
 
 ## Whether more lights reach `mi` than the renderer can use on one mesh (8 omni, 8 spot). Only then does cutting help;
-## otherwise it only costs (1.1.0 cut Exploding Collar Race's scenery, lit by 8 lights, into 2,900 pieces: 7 fps on
+## otherwise it only costs (1.1.0 cut Exploding Collar Race's scenery, lit by 6 lights, into 2,900 pieces: 7 fps on
 ## weak phones). Lights at zero brightness don't count: effects (blood mist, explosions) and the mines' pings, which
 ## have their own glow (6). Runs a moment after the mesh entered, when its scene's lights are in too.
 func _over_light_limit(mi: MeshInstance3D) -> bool:

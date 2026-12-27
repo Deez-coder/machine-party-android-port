@@ -7,19 +7,19 @@ timers, RNG, physics) is never changed.
 
 Format: each entry says **what**, **where** (our file or setting), and **why**.
 
+## 1.1.1 (2026-12-27)
+- **Exploding Collar Race slow on phones since 1.1.0 (7 fps on weak ones), fixed** (`src/render/render_settings.gd`
+  `_over_light_limit`, `src/render/mesh_chunks.gd`): meshes are cut into pieces only when more than 8 omni or 8 spot
+  lights with some brightness reach them, a mesh gets at most 64 pieces, pieces are never cut again, and the layer
+  sync looks at the pieces only when layers change. *Why:* 1.1.0 cut every mesh over 24 m; this level's scenery, lit
+  by 6 lights, became 2,900 pieces (also ~4 s more loading). Knife at the Office is cut as before.
+
 ## 1.1.0 (2026-12-05)
 Since 1.0.0 (details in the sections below):
 - **Bots** for local games: lobby buttons, three levels, a brain for each of the 15 minigames, personalities, a
   walk map, bots' split-screen views not drawn, achievements paused while a bot plays (docs/BOTS.md).
 - **Phones (Mobile renderer):** mine pings in Exploding Collar Race light the ground again; rooms in Knife at the
   Office no longer go dark (level-sized meshes cut into pieces); the hunt phase there stays visible.
-
-## Unreleased (after 1.1.0)
-- **Exploding Collar Race slow on phones since 1.1.0 (7 fps on weak ones), fixed** (`src/render/render_settings.gd`
-  `_over_light_limit`, `src/render/mesh_chunks.gd`): meshes are cut into pieces only when more than 8 omni or 8 spot
-  lights with some brightness reach them, a mesh gets at most 64 pieces, pieces are never cut again, and the layer
-  sync looks at the pieces only when layers change. *Why:* 1.1.0 cut every mesh over 24 m; this level's scenery, lit
-  by 6 lights, became 2,900 pieces (also ~4 s more loading). Knife at the Office is cut as before.
 
 ## Details (all versions)
 

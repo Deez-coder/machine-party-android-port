@@ -300,3 +300,6 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   cutting made 2,900 pieces there. Fixed (only meshes over the light limit are cut; docs/PERFORMANCE.md 2k), checked
   on PC (frame time 10.1 -> 5.7 ms, screenshots of 7 minigames and Knife's hunt phase unchanged). Not yet on a phone
   or in a release.
+- 2026-12-27: **1.1.1 built** (version code 4, same test key): `.work/share/PartyPort-1.1.1.apk`, SHA-256
+  2f4e7031...ae5bf5; differs from 1.1.0 only in the two render scripts and the version. Not yet run on a phone. The
+  user uploads the release.
