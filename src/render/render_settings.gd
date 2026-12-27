@@ -349,8 +349,37 @@ func _sync_pieces() -> void:
 			MeshChunks.sync_layers(mi)
 
 
+## Whether more lights reach `mi` than the renderer can use on one mesh (8 omni, 8 spot). Only then does cutting help;
+## otherwise it only costs (1.1.0 cut Exploding Collar Race's scenery, lit by 8 lights, into 2,900 pieces: 7 fps on
+## weak phones). Lights at zero brightness don't count: effects (blood mist, explosions) and the mines' pings, which
+## have their own glow (6). Runs a moment after the mesh entered, when its scene's lights are in too.
+func _over_light_limit(mi: MeshInstance3D) -> bool:
+	var box := mi.global_transform * mi.get_aabb()
+	var omni := 0
+	var spot := 0
+	for l in _point_lights:
+		if not l.is_inside_tree() or not (l.light_cull_mask & mi.layers) or l.light_energy < ZERO_ENERGY:
+			continue
+		# In a hidden room (the intermission's stays loaded, 3 lights with a 366 m range). A light that is only switched
+		# off itself counts: Knife at the Office's ceiling lights all start that way and come on during play.
+		var holder := l.get_parent() as Node3D
+		if holder != null and not holder.is_visible_in_tree():
+			continue
+		var p := l.global_position
+		var reach: float = (l as OmniLight3D).omni_range if l is OmniLight3D else (l as SpotLight3D).spot_range
+		if p.distance_squared_to(p.clamp(box.position, box.end)) > reach * reach:
+			continue
+		if l is OmniLight3D:
+			omni += 1
+		else:
+			spot += 1
+	return omni > MeshChunks.LIGHT_LIMIT or spot > MeshChunks.LIGHT_LIMIT
+
+
 func _cut_later(mi: MeshInstance3D) -> void:
 	if not is_instance_valid(mi) or not mi.is_inside_tree() or not MeshChunks.wants(mi) or _pieces_skip.has(String(mi.name)):
+		return
+	if not _over_light_limit(mi):
 		return
 	var t0 := Time.get_ticks_usec()
 	var n: int = MeshChunks.apply(mi)

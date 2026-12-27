@@ -296,3 +296,7 @@ See [AUDIT.md](AUDIT.md) for the full audit. In short:
   `tools/phone_bench.py` defaults to two of the deleted APKs: build new ones before using it.
 - 2026-12-24: the user is submitting 1.1.0 to APKVision (description written; the same APK as on GitHub, checksum
   compared). README: the "only official source" warning removed at the user's request, pushed.
+- 2026-12-27: player report (logs/, Snapdragon 680): Exploding Collar Race at 7 fps on 1.1.0. Cause: 1.1.0's mesh
+  cutting made 2,900 pieces there. Fixed (only meshes over the light limit are cut; docs/PERFORMANCE.md 2k), checked
+  on PC (frame time 10.1 -> 5.7 ms, screenshots of 7 minigames and Knife's hunt phase unchanged). Not yet on a phone
+  or in a release.

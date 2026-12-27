@@ -368,6 +368,14 @@ the hunt starts, and pieces that kept the load-time layers blinded the fog camer
 PC with `--rendering-method mobile` (dev driver `--bot-shots`, `--p1-flashlight`, `--dump-cameras`; A/B switches
 `--exp-no-pieces`, `--exp-no-darkhide`, `--exp-pieces-skip=`) and on the user's phone.
 
+**Cutting has a price (2026-12-27):** 1.1.0 cut every static mesh over 24 m. Exploding Collar Race's scenery became
+2,900 pieces (one distant sand mesh 2,150) though only 6 lights reach it. Player logs on 1.1.0: Snapdragon 680
+7.5 fps, Galaxy Tab A9 (SM-X110) 7.6-9.8; a Galaxy A54 on a build without cutting: 25-29. Now only meshes that more
+than 8 omni or 8 spot lights reach are cut (lights in a hidden room or at zero brightness don't count; lights only
+switched off do), into at most 64 pieces. PC, Mobile renderer, 4 players, old-new-new-old: 10.1 / 5.8 / 5.5 / 10.2 ms
+per frame, draw calls 240 -> 114. Still cut: Knife at the Office (149 pieces), a few small ones in Manufacture Gun
+and Train Race. Not yet measured on a phone.
+
 **Bots' split-screen views** (1.1.0, `src/bots/bot_views.gd`): a bot's view is hidden and its SubViewport stops
 rendering, so Knife at the Office, Chisel Gauntlet and Duck Hunt with bots draw only the people's views.
 

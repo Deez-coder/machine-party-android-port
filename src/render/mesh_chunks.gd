@@ -15,6 +15,8 @@
 extends RefCounted
 
 const PIECE := 12.0          # metres; ceiling lights in the office are 10-17 m apart with a 20 m range
+const LIGHT_LIMIT := 8       # the Mobile renderer's omni lights per mesh, and spot lights per mesh
+const MAX_PIECES := 64       # a larger mesh gets larger pieces (each piece costs draw and light-pairing time)
 const MIN_SIZE := 24.0       # only meshes at least this long on the ground plan
 const MAX_TRIANGLES := 20000 # leave big detailed meshes alone (cost at load)
 
@@ -24,7 +26,7 @@ static var _cache := {}      # mesh instance id -> Array[ArrayMesh] (one per pie
 ## Whether `mi` is worth cutting: a plain static triangle mesh, long on the ground plan.
 static func wants(mi: MeshInstance3D) -> bool:
 	var m := mi.mesh as ArrayMesh
-	if m == null or mi.skin != null or m.get_blend_shape_count() > 0:
+	if m == null or mi.has_meta(&"port_light_piece") or mi.skin != null or m.get_blend_shape_count() > 0:
 		return false
 	var box := m.get_aabb()
 	if maxf(box.size.x, box.size.z) < MIN_SIZE:
@@ -84,24 +86,37 @@ static func apply(mi: MeshInstance3D) -> int:
 ## (cull masks included) when it enters the scene, not when its layers change, so a changed piece is hidden for one
 ## frame and shown again (the second step happens on the next call) to have its lights picked again.
 static func sync_layers(mi: MeshInstance3D) -> void:
+	# Called every frame: the pieces are looked at only when the layers changed, and until all are shown again.
+	if not mi.has_meta(&"port_reshow") and mi.get_meta(&"port_synced_layers", -1) == mi.layers:
+		return
+	mi.set_meta(&"port_synced_layers", mi.layers)
+	var pending := false
 	for c in mi.get_children(true):
 		if not (c is MeshInstance3D and c.has_meta(&"port_light_piece")):
 			continue
 		var piece := c as MeshInstance3D
-		if piece.has_meta(&"port_reshow"):
-			piece.remove_meta(&"port_reshow")
-			piece.visible = true
-		elif piece.layers != mi.layers:
+		if piece.layers != mi.layers:
 			piece.layers = mi.layers
 			piece.visible = false
 			piece.set_meta(&"port_reshow", true)
+			pending = true
+		elif piece.has_meta(&"port_reshow"):
+			piece.remove_meta(&"port_reshow")
+			piece.visible = true
+	if pending:
+		mi.set_meta(&"port_reshow", true)
+	elif mi.has_meta(&"port_reshow"):
+		mi.remove_meta(&"port_reshow")
 
 
 ## The pieces of mesh `m`: [{mesh: ArrayMesh, surfaces: [original surface index per piece surface]}].
 static func _cut(m: ArrayMesh) -> Array:
 	var box := m.get_aabb()
-	var nx := maxi(1, ceili(box.size.x / PIECE))
-	var nz := maxi(1, ceili(box.size.z / PIECE))
+	var size := PIECE
+	while ceili(box.size.x / size) * ceili(box.size.z / size) > MAX_PIECES:
+		size *= 1.25
+	var nx := maxi(1, ceili(box.size.x / size))
+	var nz := maxi(1, ceili(box.size.z / size))
 	if nx * nz <= 1:
 		return []
 	var sx := box.size.x / nx
